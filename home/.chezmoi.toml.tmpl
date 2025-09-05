@@ -1,6 +1,6 @@
 {{- $fullname := promptStringOnce . "fullname" "Your full name" -}}
-{{- $gh_commit_email := promptStringOnce . "gh_commit_email" "GitHub commit email address (personal)" -}}
-{{- $gh_commit_email_primary_work := promptStringOnce . "gh_commit_email_primary_work" "GitHub commit email address (Contoso)" -}}
+{{- $gh_commit_email := promptStringOnce . "gh_commit_email" "GitHub commit email address (Default)" -}}
+{{- $gh_commit_email_primary_work := promptStringOnce . "gh_commit_email_primary_work" "GitHub commit email address (Primary work)" -}}
 {{- $gh_username := promptStringOnce . "gh_username" "GitHub user name" -}}
 {{- $keepassxc_db := promptStringOnce . "keepassxc_db" "keepassxc database (e.g., ~/Sync/data2.kdbx)" -}}
 {{- $microsoft_email := promptStringOnce . "microsoft_email" "Microsoft email address (optional, press enter to skip)" "" -}}
