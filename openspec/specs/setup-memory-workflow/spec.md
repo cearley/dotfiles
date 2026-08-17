@@ -1,26 +1,28 @@
 # setup-memory-workflow Specification
 
 ## Purpose
-Bootstraps and runs the basic-memory session workflow in any project via the `basic-memory-workflow` Claude Code plugin (save-session, sync-memory, and a SessionStart reminder hook, bundled as one canonical copy referenced from a local plugin marketplace — see the `claude-plugin-marketplace` capability). A project opts in explicitly via `enabledPlugins`; project identity resolves at runtime rather than being baked in at install time.
+Bootstraps and runs the basic-memory session workflow (`save-session`, `sync-memory`, and a `SessionStart` reminder hook) by copying rendered templates into each target project via `check-drift.sh`. Project identity resolves once, at apply-time, and is baked into every installed piece — there is no runtime resolution script. A version marker embedded in each installed piece lets `check-drift.sh check` report drift and `check-drift.sh update` unconditionally repair version-only drift; an identity mismatch (`NAME-MISMATCH`) is never auto-repaired and always requires an explicit `apply <piece>` after confirmation.
+
 ## Requirements
+
 ### Requirement: basic-memory project registration
-The workflow SHALL ensure the current project is registered with basic-memory at `$HOME/.local/share/basic-memory/$PROJECT` before any MCP tool call happens in the session. The `SessionStart` hook performs this via `ensure-project-registered.sh` as the normal, first-to-run path; `save-session` and `sync-memory`'s own Step 0/Step 1 also call `ensure-project-registered.sh` directly (idempotently) rather than assuming the hook already ran, since a plugin enabled after session start (e.g. via `/reload-plugins`) never gets a `SessionStart` firing for that session.
+The workflow SHALL ensure the current project is registered with basic-memory at `$HOME/.local/share/basic-memory/$PROJECT` as part of `check-drift.sh check`, before any per-project piece is created or repaired.
 
 #### Scenario: First-time setup
-- **WHEN** the `SessionStart` hook fires in a project with no existing basic-memory registration
-- **THEN** `ensure-project-registered.sh` resolves `$PROJECT` via `resolve-project-name.sh`, then `basic-memory project add "$PROJECT" "$HOME/.local/share/basic-memory/$PROJECT"` creates and registers the project before the hook's reminder is emitted — this happens before Claude can call any basic-memory MCP tool
+- **WHEN** `check-drift.sh check` runs in a project with no existing basic-memory registration
+- **THEN** it resolves `$PROJECT` (see the project identity requirement below), then `basic-memory project add "$PROJECT" "$HOME/.local/share/basic-memory/$PROJECT"` creates and registers the project before any piece is checked or created
 
 #### Scenario: Re-run on existing project
-- **WHEN** the `SessionStart` hook fires in a project already registered with basic-memory
-- **THEN** `basic-memory project add` exits 0 with a notice; the hook continues without error and without re-creating anything
+- **WHEN** `check-drift.sh check` runs in a project already registered with basic-memory
+- **THEN** `basic-memory project add` exits 0 with a notice; the check continues without error and without re-creating anything
 
 #### Scenario: basic-memory not installed at session start
-- **WHEN** the `SessionStart` hook fires and the `basic-memory` CLI is not on `PATH`
-- **THEN** `ensure-project-registered.sh` exits non-zero and the hook silently no-ops, emitting no reminder — `save-session`'s own `which basic-memory` check (see the separate installation requirement) is what surfaces this to the user if they run `/save-session` later in the same session
+- **WHEN** `check-drift.sh check` runs and the `basic-memory` CLI is not on `PATH`
+- **THEN** it reports `MISSING` and exits non-zero immediately, before attempting registration or creating any piece — `save-session`'s own `which basic-memory` check (see the separate installation requirement) independently surfaces the same problem if the user runs `/save-session` without ever having run `check-drift.sh`
 
 #### Scenario: Plugin enabled mid-session, SessionStart never fires
-- **WHEN** `basic-memory-workflow` becomes active in a project after session start (e.g. via `/reload-plugins`), so the `SessionStart` hook never runs during that session
-- **THEN** the first invocation of `save-session` or `sync-memory` still registers the project, because their own Step 0/Step 1 calls `ensure-project-registered.sh` directly rather than relying solely on the hook having already run
+- **WHEN** considering the retired plugin-era failure mode this scenario originally described — a plugin enabled mid-session via `/reload-plugins` never getting its `SessionStart` hook to fire that session, so a second, redundant per-invocation registration check inside `save-session`/`sync-memory` was needed as a fallback
+- **THEN** it no longer applies: the workflow only ever runs when `check-drift.sh` is explicitly invoked in a project (see the "Per-project explicit opt-in" requirement) — there is no "plugin becomes active" event to race against, so registration happening once, at `check-drift.sh check` time, is sufficient with no fallback needed
 
 ### Requirement: basic-memory installed via uv tool install
 The workflow SHALL check for a working `basic-memory` installation on each `save-session` invocation (not once at install time) and instruct the user to install it with `uv tool install basic-memory`, not `uvx` or `pip`, if missing.
@@ -29,59 +31,77 @@ The workflow SHALL check for a working `basic-memory` installation on each `save
 - **WHEN** `save-session` runs and `which basic-memory` returns no result
 - **THEN** it tells the user to run `uv tool install basic-memory` and stops before attempting project registration or any note write
 
-### Requirement: Plugin bundles the full basic-memory session workflow
-The `save-session` skill, the `sync-memory` skill and script, and the `SessionStart` reminder hook SHALL be distributed as a single Claude Code plugin, `basic-memory-workflow`, referenced from one shared install location rather than copied into each project.
+### Requirement: Per-project explicit opt-in
+Installing this workflow into a given project SHALL always be an explicit, individual action — running `check-drift.sh check` (or `update`/`apply`) directly in that project. The workflow SHALL NOT become active in a project merely because it is active elsewhere.
+
+#### Scenario: Installed in one project only
+- **WHEN** `check-drift.sh check` has been run in Project A, creating its `.claude/skills/save-session/` etc.
+- **THEN** Project B, where the script has never been run, has no `save-session`/`sync-memory` skills and no `SessionStart` hook from this workflow
+
+#### Scenario: Plugin enabled in one project only
+- **WHEN** considering the retired plugin-era mechanism this scenario originally described — enabling `basic-memory-workflow` for Project A via `enabledPlugins` in that project's `.claude/settings.json` or `.claude/settings.local.json`, leaving Project B (no such entry) with no hook or skills from the plugin
+- **THEN** the same opt-in guarantee holds under the new mechanism, just via a different action — see "Installed in one project only" above, where running `check-drift.sh check` in a project is what opts it in, instead of an `enabledPlugins` entry
+
+### Requirement: Skill is distributed as per-project rendered copies, not a shared reference
+The `save-session` skill, the `sync-memory` skill and script, and the `SessionStart` hook configuration SHALL each be rendered from a canonical template into the target project's own `.claude/` directory (or `.claude/settings.local.json`, for the hook), with a version marker (`setup-memory-workflow-version:N`) embedded in each rendered piece.
+
+#### Scenario: Missing piece is created unconditionally
+- **WHEN** `check-drift.sh check` finds a piece (skill file, script, hook entry, or `.mcp.json` entry) missing from the current project
+- **THEN** it renders the current canonical template into place directly — creating a missing piece is always safe and requires no confirmation
+
+#### Scenario: Two projects have independent copies
+- **WHEN** the workflow is installed in two different projects
+- **THEN** each project has its own physically separate rendered files — editing one project's installed copy has no effect on the other
 
 #### Scenario: One canonical copy serves every enabled project
-- **WHEN** the `basic-memory-workflow` plugin is enabled in two different projects
-- **THEN** both projects run the exact same `save-session`/`sync-memory` skill content and hook definition — there is no per-project rendered copy of any of the three
+- **WHEN** considering the retired plugin-era guarantee this scenario originally described — that two projects with the plugin enabled ran the exact same shared skill/hook content, with no per-project rendered copy of any of it
+- **THEN** it is deliberately inverted, not preserved: each project now has its own independently rendered copy (see "Two projects have independent copies" above) — this is the whole point of returning to a copy-based distribution, since a single shared copy is exactly what made runtime `$PROJECT` resolution necessary and skippable in the first place
 
 #### Scenario: Updating the plugin updates every consumer
-- **WHEN** the canonical plugin content changes and the marketplace is updated
-- **THEN** every project with the plugin enabled sees the new content on its next load (or after `/reload-plugins`), with no per-project drift-check or repair step involved
+- **WHEN** considering the retired plugin-era guarantee this scenario originally described — that changing the canonical plugin content and updating the marketplace propagated to every enabled project automatically, with no per-project drift-check or repair step
+- **THEN** it is deliberately inverted, not preserved: canonical template changes now reach an installed project only when `check-drift.sh update` (or `apply`) is explicitly run there — propagation is opt-in and per-project again, in exchange for eliminating the plugin's own weaker update story (a commit-SHA-pinned cache with no `needsUpdate` signal, confirmed stale on a real install during this change's own investigation)
 
-### Requirement: Runtime project identity resolution via shared script
-A single shared script, `scripts/resolve-project-name.sh`, SHALL be the sole mechanism by which any part of the plugin determines the current project's basic-memory identity, computed fresh on each invocation and free of side effects. `sync-memory.py`'s own internal identity lookups (used by `--standalone` mode and default vault-dir resolution) call it directly for pure resolution with no registration side effect. Every consumer that goes on to make basic-memory MCP tool calls in a session — the `SessionStart` hook, and `save-session`'s and `sync-memory`'s own Step 0/Step 1 — instead calls `ensure-project-registered.sh`, a wrapper that resolves identity via this script and additionally guarantees the project is registered with basic-memory (see the registration requirement above).
+### Requirement: Project identity is resolved once, at apply-time
+`check-drift.sh` SHALL resolve the current project's basic-memory identity once per invocation, at the top of the script, and use that single resolved value for every piece it renders or checks in that invocation. No installed piece SHALL contain a runtime identity-resolution script or instruction.
 
 #### Scenario: Default resolution
-- **WHEN** `resolve-project-name.sh` runs inside a git repository with no override file present
-- **THEN** it prints `basename` of `git rev-parse --show-toplevel` as the project name
+- **WHEN** `check-drift.sh` runs inside a git repository with no override file present
+- **THEN** it resolves `$PROJECT` as the `basename` of `git rev-parse --show-toplevel`
 
 #### Scenario: Override file present
 - **WHEN** `<project-root>/.claude/basic-memory-project.txt` exists and contains non-blank content
-- **THEN** `resolve-project-name.sh` prints that content as the project name instead of the git-basename default
+- **THEN** `check-drift.sh` resolves `$PROJECT` as that file's content instead of the git-basename default
 
 #### Scenario: Override file blank or whitespace-only
 - **WHEN** `<project-root>/.claude/basic-memory-project.txt` exists but is empty or contains only whitespace
-- **THEN** `resolve-project-name.sh` falls through to the git-basename default, treating the file as if it were absent
+- **THEN** `check-drift.sh` falls through to the git-basename default, treating the file as if it were absent
 
 #### Scenario: Not inside a git repository
-- **WHEN** `resolve-project-name.sh` runs outside any git repository
-- **THEN** it exits non-zero with a clear error to stderr; every `ensure-project-registered.sh` caller propagates that failure — the `SessionStart` hook treats it as a silent no-op rather than failing session start, while `save-session` and `sync-memory` instead stop and report it, since their own Step 0/Step 1 call `ensure-project-registered.sh` directly
+- **WHEN** `check-drift.sh` runs outside any git repository
+- **THEN** it resolves `$PROJECT_ROOT` as the current working directory rather than exiting — this matches `git rev-parse --show-toplevel`'s own fallback behavior in the script, so the workflow degrades to treating the current directory as the project root rather than failing outright
 
-### Requirement: Per-project explicit opt-in
-Enabling the `basic-memory-workflow` plugin for a given project SHALL always be an explicit, individual decision — the plugin SHALL NOT become active in a project merely because the marketplace is registered or the plugin is enabled elsewhere.
+### Requirement: Version drift is unconditionally repairable via `update`
+`check-drift.sh update` SHALL unconditionally re-render and overwrite every installed piece whose version marker is stale, with no per-piece confirmation, as long as that piece's project identity still matches current resolution.
 
-#### Scenario: Plugin enabled in one project only
-- **WHEN** a user enables `basic-memory-workflow` for Project A via that project's `.claude/settings.json` or `.claude/settings.local.json`
-- **THEN** Project B, where no such entry exists, sees no `SessionStart` hook and no `save-session`/`sync-memory` skills from this plugin
+#### Scenario: Stale version, correct identity
+- **WHEN** an installed piece's version marker is older than the skill's current `SMW_VERSION` and its embedded project name still matches current resolution
+- **THEN** `check-drift.sh check` reports it as `DRIFT`, and `check-drift.sh update` overwrites it with current canonical content without asking for confirmation
 
-### Requirement: One-time migration script for pre-plugin installs
-`scripts/migrate-to-plugin.sh`, bundled in the plugin, SHALL detect and — only on explicit confirmation — clean up artifacts left behind by the prior copy-based installer, using the same check-before-apply, never-silently-overwrite discipline as the retired `check-drift.sh`.
+#### Scenario: `update` never touches an unrelated piece
+- **WHEN** `check-drift.sh update` runs and a piece is already `UP-TO-DATE`
+- **THEN** that piece is left untouched and not reported
 
-#### Scenario: Check mode reports without modifying anything
-- **WHEN** `migrate-to-plugin.sh check` runs in a project with old `.claude/skills/save-session/`, old `.claude/skills/sync-memory/`, a legacy hook entry in `.claude/settings.local.json`, and stale `.git/info/exclude` entries for those paths
-- **THEN** it reports each of these as found, without modifying any file
+### Requirement: Identity mismatch always takes precedence over version drift and is never auto-repaired
+If an installed piece's embedded project name does not match the project's current identity resolution, the workflow SHALL report and treat it as `NAME-MISMATCH` — regardless of whether its version marker is also stale — and SHALL NOT repair it via `update`. Only an explicit `check-drift.sh apply <piece>`, invoked after the user has confirmed the identity change is intentional, may overwrite a `NAME-MISMATCH` piece.
 
-#### Scenario: Apply mode removes legacy artifacts and enables the plugin
-- **WHEN** `migrate-to-plugin.sh apply` runs after the user confirms, in a project with the legacy artifacts described above
-- **THEN** it deletes the old skill directories, removes the legacy hook entry from `.claude/settings.local.json`, removes the now-pointless `.git/info/exclude` entries, and adds `"basic-memory-workflow@<marketplace-name>": true` under `enabledPlugins` in `.claude/settings.local.json`
+#### Scenario: Identity mismatch alone
+- **WHEN** an installed piece's version marker is current but its embedded project name does not match current resolution
+- **THEN** `check-drift.sh check` reports `NAME-MISMATCH`, and `check-drift.sh update` skips it, reporting that it was skipped and why
 
-#### Scenario: Already-migrated project is a no-op
-- **WHEN** `migrate-to-plugin.sh check` runs in a project with no legacy artifacts and the plugin already enabled
-- **THEN** it reports nothing to migrate and makes no changes on a subsequent `apply`
+#### Scenario: Simultaneous version drift and identity mismatch
+- **WHEN** an installed piece is both version-stale and identity-mismatched
+- **THEN** it is still reported and treated as `NAME-MISMATCH`, not `DRIFT` — `update` MUST NOT repair it, since doing so would silently change the piece's identity while appearing to only fix its version
 
-#### Scenario: Not hardcoded to any specific project
-- **WHEN** `migrate-to-plugin.sh` runs in any git repository, known or not previously encountered
-- **THEN** it operates purely on what it finds in that project's own `.claude/` state — it maintains no built-in list of target projects
-
+#### Scenario: Confirmed repair via `apply`
+- **WHEN** the user confirms a reported `NAME-MISMATCH` is an intentional identity change
+- **THEN** `check-drift.sh apply <piece>` overwrites that piece with canonical content rendered against current identity resolution
