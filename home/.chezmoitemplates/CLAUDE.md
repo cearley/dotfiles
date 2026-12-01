@@ -32,6 +32,14 @@ Available in `home/.chezmoitemplates/`:
   ```go-template
   {{- $categories := includeTemplate "claude-profile-not-shared-categories" . | fromJson -}}
   ```
+- `claude-tooling-rule-paths` - Returns the literal `paths:` frontmatter entries for `claude-tooling.md.tmpl`'s auto-load trigger: one wildcard-free path per profile-and-target combination, anchored on `.chezmoi.homeDir`, plus the chezmoi source-tree lines anchored on `.chezmoi.sourceDir` — never a leading `**/`-style glob, which can also match an unrelated project's own local `.claude`-prefixed directory. Builds its per-profile target list on `claude-profile-not-shared-categories` plus `skills/`/`rules/` (shared via symlink, but each profile's symlinked copy still has its own literal deployed path). See `openspec/changes/tighten-claude-tooling-rule-paths/`.
+  ```go-template
+  {{- $paths := includeTemplate "claude-tooling-rule-paths" . | fromJson -}}
+  paths:
+  {{- range $paths }}
+    - "{{ . }}"
+  {{- end }}
+  ```
 - `claude-bash-mutation-target-extraction` and `claude-tooling-guard-shared` - Removed 2026-11-17. Their only two consumers, `executable_claude-tooling-write-guard.tmpl` and `executable_claude-profile-mismatch-guard.tmpl`, were both retired in favor of Claude Code mods (`chezmoi-tooling-guard` in this repo's `chezmoi-personal` marketplace, and `ccenv-profile-guard` in the separate `zsh-claude-env` project) that run as TypeScript in-process rather than shelling out to bash.
 - `claude-settings-modifier` - The whole body of every profile's `modify_settings.json.tmpl` (all four are the identical line `includeTemplate "claude-settings-modifier" .`). It reads the sibling `.claude-settings.json` — that profile's managed settings in `settings.json`'s own shape; edit that file, not the templates — and merges it into the live `settings.json` (objects by key, arrays as an order-preserving union, so runtime additions survive), retracting whatever was removed from source via the string `_chezmoiManaged`. Its header is the full user guide: where to edit, what apply does, and what not to do. Tested by `tests/test-claude-settings-ledger.sh`; see `openspec/specs/claude-settings-ledger/`.
 - `claude-pattern-a` / `claude-pattern-b` / `claude-pattern-c` - Three flat `permissions`-only JSON blocks — approval-first (deny-heavy), curated allow-list, and sandboxed full-auto (`bypassPermissions`) respectively — stamped into the *current project repo's* `.claude/settings.local.json` by `apply-claude-pattern` (`home/dot_local/bin/executable_apply-claude-pattern.tmpl`), a second axis independent of profile selection and the settings ledger above. See `openspec/specs/claude-repo-permission-patterns/`.

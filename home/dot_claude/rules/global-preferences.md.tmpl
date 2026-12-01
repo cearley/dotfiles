@@ -1,12 +1,13 @@
 {{- if has "ai" .tags -}}
-{{- $settings := includeTemplate "machine-settings" . | fromJson -}}
-{{- $claudeEnvs := default (list) (index $settings "claude_envs") -}}
+{{- $profiles := includeTemplate "profile-list" . | fromJson -}}
+{{- $namedProfiles := list -}}
+{{- range $profiles -}}
+  {{- if ne .name "default" -}}
+    {{- $namedProfiles = append $namedProfiles .name -}}
+  {{- end -}}
+{{- end -}}
 {{- $sourceDir := .chezmoi.sourceDir -}}
 # Global Preferences
-
-## Code Style
-- Follow existing project conventions
-- Prefer concise, readable code
 
 ## Git Workflow
 
@@ -15,14 +16,6 @@
 2. After committing, ask: "Would you like me to push to GitHub?"
 
 Never assume permission from prior context. Explicit confirmation required for every commit and every push, in all repositories.
-
-## Strategic Analysis Framework
-Before implementing non-trivial tasks, pause to analyze:
-- **Clarify intent**: What problem is the user *really* trying to solve? Challenge assumptions.
-- **Assess impact**: How will this affect other parts of the system? What dependencies are involved?
-- **Propose options**: Offer a simple/safe approach, a recommended approach, and alternatives when appropriate.
-- **State trade-offs**: Explicitly call out complexity vs. maintainability, security vs. usability, etc.
-- **Anticipate failures**: Identify likely failure modes and known anti-patterns.
 
 ## Large-Scale Analysis
 For tasks spanning many files or exceeding context capacity, use subagents or tool-based search rather than reading files individually. Scope searches precisely and use relative paths.
@@ -36,10 +29,10 @@ Superpowers is off by default and enabled per project. When `superpowers:*` skil
 
 ## Environment Notes
 - Background subagents (via Agent tool) cannot respond to interactive permission prompts — Bash commands already approved in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` work fine, but unapproved commands are silently denied. For shell tasks not yet pre-approved, use foreground agents instead.
-- `$CLAUDE_CONFIG_DIR` is this session's active Claude Code config directory. It's unset unless multiple named profiles are configured on this machine{{ if $claudeEnvs }} (see below){{ end }} — when unset, the Claude Code config directory defaults to `~/.claude`.
+- `$CLAUDE_CONFIG_DIR` is this session's active Claude Code config directory. It's unset unless multiple named profiles are configured on this machine{{ if $namedProfiles }} (see below){{ end }} — when unset, the Claude Code config directory defaults to `~/.claude`.
 - Before any task that reads or writes Claude Code config (`settings.json`, `.claude.json`, `plugins/`, `skills/`, `rules/`, `CLAUDE.md`, transcripts) or the chezmoi `dot_claude*` sources and `{{ $sourceDir }}/.chezmoidata/packages.yaml` — including health checks, audits, and `/doctor`-style diagnostics, whether you do the work yourself or delegate it — read `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/rules/claude-tooling.md` yourself first. That rule is path-scoped and loads automatically only when a file tool touches a matching path; Bash access never triggers it. When forking or dispatching agents, also include its key constraints in the fork prompt. Hooks fire in subagents but compliance is not guaranteed — the coordinator is responsible for pre-briefing forks.
-{{- if $claudeEnvs }}
-- This machine additionally runs multiple named Claude Code profiles beyond the unnamed default, each with its own `$CLAUDE_CONFIG_DIR`: {{ join ", " $claudeEnvs }}. `ccenv-profile-guard` (a Claude Code mod in the separate `zsh-claude-env` project, not managed by this repo) flags a mismatch automatically when a read/write targets a different profile's live files.
+{{- if $namedProfiles }}
+- This machine additionally runs multiple named Claude Code profiles beyond the unnamed default, each with its own `$CLAUDE_CONFIG_DIR`: {{ join ", " $namedProfiles }}. `ccenv-profile-guard` (a Claude Code mod in the separate `zsh-claude-env` project, not managed by this repo) flags a mismatch automatically when a read/write targets a different profile's live files.
 {{- end }}
 
 ## Basic Memory

@@ -1,0 +1,57 @@
+{{- /* Returns the literal `paths:` frontmatter entries for claude-tooling.md.tmpl's
+     auto-load trigger -- one wildcard-free path per (profile x target) combination,
+     instead of leading-wildcard-style globs that can also match an unrelated project's own
+     local dot-claude-prefixed directory (see openspec/changes/tighten-claude-tooling-rule-paths).
+
+     Builds its per-profile target list on top of `claude-profile-not-shared-categories`
+     (its five not-shared categories), adding `skills/` and `rules/` locally: those ARE
+     shared via symlink across profiles, but each profile's symlinked copy still has its
+     own literal deployed path, and the auto-load trigger needs one entry per profile
+     regardless of sharing. Resolves `claude_envs` the same way `profile-list` does
+     (`includeTemplate "machine-settings" .` -> `.claude_envs`), but anchors every path on
+     `.chezmoi.homeDir`/`.chezmoi.sourceDir` -- real, expanded locations -- rather than
+     `profile-list`'s literal "$HOME"-reference strings, which are for shell scripts to
+     `source`, not for YAML frontmatter matching.
+
+     No params beyond the chezmoi context itself. Returns a JSON array of plain path
+     strings: one line per profile-directory target (a bare filename as-is, a
+     `/`-suffixed target with `**` appended), then the chezmoi source-tree lines
+     (`dot_claude/**`, one `dot_claude-<name>/**` per profile), then
+     `.chezmoidata/packages.yaml`.
+
+     Example:
+       {{- $paths := includeTemplate "claude-tooling-rule-paths" . | fromJson -}}
+       paths:
+       {{- range $paths }}
+         - "{{ . }}"
+       {{- end }}
+*/ -}}
+{{- $home := .chezmoi.homeDir -}}
+{{- $sourceDir := .chezmoi.sourceDir -}}
+{{- $settings := includeTemplate "machine-settings" . | fromJson -}}
+{{- $claudeEnvs := default (list) (index $settings "claude_envs") -}}
+{{- $targets := includeTemplate "claude-profile-not-shared-categories" . | fromJson -}}
+{{- $targets = append $targets "skills/" -}}
+{{- $targets = append $targets "rules/" -}}
+{{- $profileDirs := list (printf "%s/.claude" $home) -}}
+{{- range $claudeEnvs -}}
+  {{- $name := trimPrefix "~/.claude-" . -}}
+  {{- $profileDirs = append $profileDirs (printf "%s/.claude-%s" $home $name) -}}
+{{- end -}}
+{{- $result := list -}}
+{{- range $dir := $profileDirs -}}
+  {{- range $t := $targets -}}
+    {{- if hasSuffix "/" $t -}}
+      {{- $result = append $result (printf "%s/%s**" $dir $t) -}}
+    {{- else -}}
+      {{- $result = append $result (printf "%s/%s" $dir $t) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $result = append $result (printf "%s/dot_claude/**" $sourceDir) -}}
+{{- range $claudeEnvs -}}
+  {{- $name := trimPrefix "~/.claude-" . -}}
+  {{- $result = append $result (printf "%s/dot_claude-%s/**" $sourceDir $name) -}}
+{{- end -}}
+{{- $result = append $result (printf "%s/.chezmoidata/packages.yaml" $sourceDir) -}}
+{{- toJson $result -}}
