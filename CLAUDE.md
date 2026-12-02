@@ -13,7 +13,7 @@ Quick reference guide for AI assistants working with this chezmoi dotfiles repos
 
 ## Common Commands
 
-Standard chezmoi commands (`apply`, `diff`, `status`, `add`, `managed`, ...) and file-attribute prefixes (`private_`, `dot_`, `executable_`, `symlink_`, `.tmpl`) are covered by the `chezmoi-expert` skill — invoke it rather than duplicating that reference here.
+Standard chezmoi commands (`apply`, `diff`, `status`, `add`, `managed`, ...) and file-attribute prefixes (`private_`, `dot_`, `executable_`, `symlink_`, `.tmpl`) are generic chezmoi knowledge — use `chezmoi --help`/`chezmoi help <command>`. For this repo's own chezmoi quirks (resolving "has changed since last wrote it" drift, `create_`/`modify_` choices, KeePassXC/non-interactive gotchas), invoke the `chezmoi-expert` skill rather than duplicating that reference here. Package/external-dependency management is the separate `chezmoi` skill.
 
 ## Practical Quick Reference
 
