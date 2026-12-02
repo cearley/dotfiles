@@ -30,6 +30,7 @@ print_message "info" "Installing packages using Homebrew..."
 {{- $caskGroups := includeTemplate "package-layer-items" (merge (dict "key" "casks") .) | fromJson -}}
 {{- $masGroups := includeTemplate "package-layer-items" (merge (dict "key" "mas") .) | fromJson -}}
 {{- $envGroups := includeTemplate "package-layer-items" (merge (dict "key" "brew_env") .) | fromJson -}}
+{{- $argGroups := includeTemplate "package-layer-items" (merge (dict "key" "brew_args") .) | fromJson -}}
 
 # Pre-tap all required sources before brew bundle runs.
 # brew bundle's fetch/validation phase checks casks before tap declarations
@@ -60,6 +61,13 @@ brew update
 # Export environment variables required for package installation
   {{- range $k, $v := $allEnv }}
 export {{ $k }}={{ $v | quote }}
+  {{- end }}
+{{- end }}
+
+{{- $allArgs := dict }}
+{{- range $argGroups }}
+  {{- range $k, $v := .items }}
+    {{- $allArgs = set $allArgs $k $v }}
   {{- end }}
 {{- end }}
 
@@ -113,7 +121,7 @@ tap {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end
 
     {{- if $brewItems }}
 {{ range $brewItems -}}
-brew {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
+brew {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}{{ if hasKey $allArgs . }}, args: [{{ range $i, $a := index $allArgs . }}{{ if $i }}, {{ end }}{{ $a | quote }}{{ end }}]{{ end }}
 {{ end -}}
     {{- end }}
   {{- end }}
@@ -188,7 +196,7 @@ tap {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end
 
     {{- if $brewItems }}
 {{ range $brewItems -}}
-brew {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
+brew {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}{{ if hasKey $allArgs . }}, args: [{{ range $i, $a := index $allArgs . }}{{ if $i }}, {{ end }}{{ $a | quote }}{{ end }}]{{ end }}
 {{ end -}}
     {{- end }}
 
