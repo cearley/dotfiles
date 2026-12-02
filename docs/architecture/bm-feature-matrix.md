@@ -1,67 +1,112 @@
-# Feature Matrix — setup-memory-workflow vs. Native Basic Memory Claude Code Plugin
+# Feature Matrix — setup-memory-workflow vs. Basic Memory Claude Code Plugin
 
-**Status:** living document, updated as the BM 1.0 staged review's Stage 4/5 work
-progresses. See the `chezmoi` Basic Memory project's decision trail (starting at
-`BM 1.0 Review — Staged Handoff`) for the research and decisions behind each row.
+**Status:** living document, updated as the tooling on either side changes. See the
+`chezmoi` Basic Memory project's decision trail (starting at `BM 1.0 Review — Staged
+Handoff`) for the research and decisions behind each row.
 
-**Version:** v2. See [Version history](#version-history) below.
+**Version:** v5. See [Version history](#version-history) below.
 
 **Last updated:** 2026-12-02
 
 ## Sources compared
 
-- **Ours:** [`docs/architecture/setup-memory-workflow.md`](./setup-memory-workflow.md)
-  — now v2: Stage 1 (stable on every project — install/consent/drift machinery; no
-  native plugin involvement) **plus** Stage 2 (live on this `chezmoi` project only,
-  local scope: native SessionStart/PreCompact hooks and `outputStyle` ambient capture,
-  piloted and kept enabled) **plus** Stage 3 (in progress: Task/Decision schema
-  dual-tagging). v1 was explicitly scoped to Stage 1 only and is archived at
+- **setup-memory-workflow:** [`docs/architecture/setup-memory-workflow.md`](./setup-memory-workflow.md)
+  — the install/consent/drift machinery that runs on every project, plus the shell
+  hooks and skills it owns: `session-reminder.sh`, `crash-recovery-hook.sh`,
+  `save-session`/`save-session-maintenance`, `check-drift.sh`, and the PreToolUse
+  write-guard. An earlier, narrower version of this doc covered only the
+  install/consent/drift machinery and is archived at
   [`archive/setup-memory-workflow-v1-stage1.md`](./archive/setup-memory-workflow-v1-stage1.md).
-  Rows below that previously read "not in this doc's scope" because of that v1 scoping
-  are updated to describe actual current status on this project, not absence of the
-  capability.
-- **Upstream:** the Basic Memory Claude Code plugin's
-  [`architecture.md`](https://github.com/basicmachines-co/basic-memory/blob/main/plugins/claude-code/docs/architecture.md),
-  read from the locally-installed plugin copy (confirmed this session to track
-  true upstream `main` for plugin-marketplace content, independent of the
-  PyPI-pinned hook *logic*, which lags behind).
+- **Basic Memory Claude Code plugin:** the upstream, third-party plugin from
+  basicmachines-co, via its own
+  [`architecture.md`](https://github.com/basicmachines-co/basic-memory/blob/main/plugins/claude-code/docs/architecture.md)
+  and `hook.py` source, read from the locally-installed marketplace copy, which
+  tracks true upstream `main` for plugin-marketplace content independently of the
+  PyPI-pinned hook *logic*, which lags behind it.
+
+**Deployment note:** these are two independent systems, compared here on their own
+merits. One chezmoi project happens to run both side by side — setup-memory-workflow
+on every project, plus the plugin enabled at local scope on this one. A ✗ in a column
+means that system doesn't itself provide the feature; it says nothing about whether a
+project running both side by side has access to it anyway, via the other system.
 
 ## Matrix
 
-| # | Feature | Ours (setup-memory-workflow, v2) | Upstream (bm Claude Code plugin, architecture.md) |
+**Support key:** <span class="ok">✓</span> supported &nbsp;·&nbsp; <span class="partial">⚠</span> partially supported &nbsp;·&nbsp; <span class="no">✗</span> not supported
+
+| # | Feature | setup-memory-workflow | Basic Memory Claude Code plugin |
 |---|---|---|---|
-| 1 | Session-start content briefing | **Live on this project (Stage 2, local scope):** the native SessionStart briefing fires alongside Stage 1's `session-reminder.sh` Open-items excerpt — confirmed coexisting cleanly, no errors. Its active-task/open-decision queries came back empty until Stage 3's dual-tagging gave them real content | Core feature: parallel `type=task/status=active` + `type=decision/status=open` queries, primary + shared projects, <10k chars stdout, best-effort/fail-open, first-run setup nudge — hardcoded, non-configurable query filters (confirmed this session against `hook.py`) |
-| 2 | Compaction/crash checkpoint write | **Live on this project (Stage 2):** the plugin's native PreCompact hook confirmed firing cleanly alongside this repo's four other PreCompact hooks (`session-topic-capture`, `pre-compact.mjs`, `project-memory-precompact.mjs`, `wiki-pre-compact.mjs`) in a real `/compact` run. Stage 1's `crash-recovery-hook.sh` is a separate, SessionStart-based, turn-count unsaved-work heuristic — not a compaction hook, still active unchanged | Core feature: PreCompact hook writes `type: session` note; no-ops if `primaryProject` unset; extractive today (confirmed this session: "summarized" is undocumented-as-default *and* unimplemented in code, despite DESIGN.md calling it planned) |
-| 3 | Ambient capture during normal work | **Live on this project (Stage 2):** `outputStyle: "basic-memory"` is committed in `.claude/settings.json` (`43bb734`) — the coarse on/off switch upstream ships is turned on here, with no equivalent to Stage 1's per-project consent gate (row 7) | Core feature: opt-in output style — search-before-answering and inline `type:decision` capture reflexes |
-| 4 | Deliberate/slash-command capture | `save-session` / `save-session-maintenance` skills (rendered, versioned, identity-baked); plus, since Stage 2, `/basic-memory:bm-checkpoint` now produces structured `coding_session` frontmatter (repo, branch, SHA) on this project, because `basicMemory.sessionProfile: coding` is configured | `/basic-memory:bm-claude-code-setup`, `bm-remember`, `bm-share`, `bm-status` (this doc's "four surfaces" diagram; README lists more: `bm-checkpoint`, `bm-orient`, `bm-decide`, `bm-writing`) |
-| 5 | Team/shared-project model | Not applicable — no team/cloud concept in setup-memory-workflow at all | Explicit model: read-only `secondaryProjects`/`teamProjects` in brief; `/bm-share` is the only write path to a team project; auto-capture never crosses to team |
-| 6 | Project identity resolution | `.claude/basic-memory-project.txt` override, or checkout name; explicit conflict reporting, never silent overwrite | `.claude/settings.json` → `basicMemory.primaryProject`; confirmed this session: no awareness of any override file, fails safe (default-project fallback or visible notice) on mismatch, never silent wrong-project write |
-| 7 | Consent/opt-in gating for automatic writes | Core feature: `.basic-memory-workflow.json` v1 schema, strict validation, deny-by-default, scoped to physical root + BM project, revocable, explicit-save ≠ standing consent. **Gap confirmed live on this project:** Stage 2's `outputStyle` switch (row 3) bypasses this gate entirely — it's a global on/off, not a project-scoped consent record | Not in this doc's scope; confirmed this session there's no per-project consent-gate equivalent anywhere upstream — `outputStyle`/`captureEvents` are coarse on/off switches only |
-| 8 | Versioning & drift detection of the tooling itself | Core feature: `check-drift.sh`'s `check`/`update`/`apply` pieces, version markers, foreign-hook preservation | Not a thing upstream — no versioned "pieces," no drift-detection of the plugin's own installed state (confirmed this session: `bm doctor` is index/materialization health only) |
-| 9 | Install/rollout process | 5-step reviewed rollout (Stage 1). Stage 2's pilot used `bm install claude-code --scope local` directly — deliberately **not** rolled into chezmoi's declared package manifest, confined to this one checkout's untracked `.claude/settings.local.json` | `bm install claude-code` (user/project/local scope), restart Claude Code; no per-project consent step (none exists) |
-| 10 | Rollback procedure | Documented per stage: Stage 1 (revoke consent → restore from backup → re-inspect), Stage 2 (disable plugin; separately revert the committed `basicMemory`/`outputStyle` keys for a full rollback), Stage 3 (additive notes, no rollback needed) | Not documented in this doc (plugin uninstall is presumably just `claude plugin` removal, not covered here) |
-| 11 | Testing/verification harness | `tests/test-bm1-contract.py` — sandboxed, network-denied, exercises check → install → consent → authorize boundary and real BM tool-call shapes. Stage 2/3 have no equivalent automated harness yet — verified manually this session (real SessionStart, real `/compact`, real checkpoint) | Not in this doc; plugin ships its own `test_claude_session_start.py`/`test_claude_pre_compact.py` (seen locally this session, not described in this architecture doc) |
-| 12 | BM runtime/dependency management | `basic-memory>=1,<2` via uv, MCP launches the same installed executable (no second unpinned uvx env) | Hooks resolve their own `basic-memory>=<floor>` via `uv run --script` independently (confirmed this session: this is why the hook logic can lag true upstream — pinned to a PyPI release, currently 135 commits behind) |
-| 13 | Write-path safety | Core feature: PreToolUse write-guard denies direct Bash/Edit/Write into BM's notes store; heuristic, not a sandbox | Not applicable — the plugin's own writes never go through Claude's tool-call pipeline at all (confirmed this session: in-process ASGI client + atomic file write, no shell/subprocess) |
-| 14 | State ownership | Config split three ways on this project: committed `.claude/settings.json` (`basicMemory.*`, `outputStyle` — Stage 2) + untracked `.claude/settings.local.json` (`enabledPlugins`, `extraKnownMarketplaces` — Stage 2 plugin registration, local-scope pilot only) + `.basic-memory-workflow.json` (repo-local, Stage 1 consent); content in BM projects | Explicitly stateless plugin — "configuration lives in `.claude/settings.json`, content lives in your Basic Memory projects" |
-| 15 | Typed task/decision knowledge representation | Backlog lives as `[problem]`/`[decision]`/`[fact]`-tagged observations inside one running status note (`lib-open-items.sh` staleness tracking). Since Stage 3 (2026-12-02): dual-tagged into 16 separate `Task`/`Decision` notes, each `relates_to` its original status-note item — both representations now coexist, by deliberate decision rather than migration | Native schema notes (`type:task`/`type:decision`, `status` field) queried directly by the SessionStart briefing and `bm-orient`; no relation-linking convention of its own — the dual-tag relation is a local `chezmoi`-project convention, not an upstream feature |
+| 1 | Session-start content briefing | <span class="ok">✓</span> `session-reminder.sh`: a shell hook that prints a bounded excerpt of the status note's Open-items section at SessionStart, reading local files directly — no BM query involved | <span class="ok">✓</span> SessionStart hook queries Basic Memory for `type=task,status=active` and `type=decision,status=open` notes, plus up to 5 recent `session`/`coding_session` checkpoints (primary project plus any shared/team projects, capped at `MAX_SHARED = 6`); hardcoded query filters, capped at <10k chars total, fences graph content as data, fails open if BM is unreachable (`hook.py`) |
+| 2 | Compaction checkpoint write | <span class="no">✗</span> No compaction-time checkpoint mechanism of our own | <span class="ok">✓</span> PreCompact hook writes a `type: session` note (or `type: coding_session` when `basicMemory.sessionProfile: coding` is configured); no-ops if `primaryProject` isn't set, or if the transcript has no human turn. Writes extractive summaries only — DESIGN.md documents a planned "summarized" mode, not yet implemented in the hook code (`hook.py`) |
+| 3 | Unsaved-session detection | <span class="ok">✓</span> `crash-recovery-hook.sh` (SessionStart): compares the last-saved marker's session ID and turn count against the latest prior transcript; 5+ turns unsaved (`UNSAVED_TURN_THRESHOLD`) prints a catch-up instruction. Never rebuilds the transcript itself | <span class="no">✗</span> No equivalent — the PreCompact checkpoint (row 2) only covers sessions that actually reach compaction, not ones that end abruptly before that |
+| 4 | Ambient capture during normal work | <span class="no">✗</span> No ambient capture mechanism of our own | <span class="ok">✓</span> An opt-in output style: search-before-answering and inline `type:decision` capture reflexes, toggled as one coarse on/off switch |
+| 5 | Deliberate/slash-command capture | <span class="ok">✓</span> `save-session`/`save-session-maintenance` skills we built: rendered per project, versioned, identity-baked | <span class="ok">✓</span> `/basic-memory:bm-claude-code-setup`, `bm-remember`, `bm-share`, `bm-status` (`architecture.md`); the plugin also ships `bm-checkpoint`, `bm-orient`, `bm-decide`, `bm-writing` skills, not documented in `architecture.md` itself |
+| 6 | Team/shared-project model | <span class="no">✗</span> No team/cloud concept exists in this workflow at all | <span class="ok">✓</span> Read-only `secondaryProjects`/`teamProjects` surfaced in the briefing; `/bm-share` is the only write path to a team project; automatic capture never crosses into a team project |
+| 7 | Project identity resolution | <span class="ok">✓</span> `.claude/basic-memory-project.txt` override, or the checkout name as fallback; a mismatch is reported explicitly, never silently overwritten | <span class="ok">✓</span> `.claude/settings.json` → `basicMemory.primaryProject`. No awareness of any override file; fails safe on mismatch (default-project fallback or a visible notice), never a silent wrong-project write |
+| 8 | MCP registration/scope inspection | <span class="ok">✓</span> Resolves local → project → user `.mcp.json` precedence and reports identity/routing conflicts explicitly, rather than silently overwriting an existing registration (`setup-memory-workflow.md`, "Runtime and configuration") | <span class="no">✗</span> Not covered in `architecture.md` |
+| 9 | Consent/opt-in gating for automatic writes | <span class="ok">✓</span> `.basic-memory-workflow.json`: a strict versioned schema, deny-by-default, scoped to the physical checkout root plus BM project, revocable, and distinct from a one-off explicit-save request | <span class="no">✗</span> No per-project consent-gate equivalent exists. Nothing upstream respects setup-memory-workflow's gate either: the PreCompact checkpoint (row 2), `outputStyle` ambient capture (row 4), and `captureEvents` lifecycle logging (row 10, on by default — `DEFAULT_CAPTURE_EVENTS = True`) all bypass it whenever both systems are co-installed on the same project |
+| 10 | Lifecycle-event capture | <span class="no">✗</span> No equivalent mechanism | <span class="ok">✓</span> `captureEvents`, on by default, appends bounded SessionStart/PreCompact metadata to an inbox write-ahead log, inspected via `bm hook flush`/`bm hook status` |
+| 11 | Versioning & drift detection of the tooling itself | <span class="ok">✓</span> `check-drift.sh`'s `check`/`update`/`apply` commands track version markers per installed piece and preserve foreign hooks during repair | <span class="no">✗</span> No versioned "pieces" and no drift-detection of the plugin's own installed state; `bm doctor` checks index/materialization health only, not installation drift |
+| 12 | BM runtime/dependency management | <span class="ok">✓</span> `basic-memory>=1,<2` installed via uv; the MCP server launches that same installed executable — no second, unpinned uvx environment | <span class="ok">✓</span> Hooks are thin `uv run --script` launchers pinned to `basic-memory>=1.0.0` plus `fastmcp==4.2.6`, independent of the installed `basic_memory-1.0.0` executable — which is why hook *logic* can lag behind the marketplace plugin copy. Confirmed lagging: `hook.py` still nudges `/basic-memory:bm-setup`, a skill upstream has since renamed to `/basic-memory:bm-claude-code-setup` |
+| 13 | Write-path safety | <span class="ok">✓</span> A PreToolUse hook denies direct Bash/Edit/Write calls into BM's notes store — a heuristic guard, not a sandbox | <span class="no">✗</span> No guard construct exists, but none is needed: both the PreCompact checkpoint and `outputStyle` ambient capture write via the plugin's own `bm_write` MCP tool call (`basic_memory.mcp.tools.bm_write`), not raw Bash/Edit/Write — so the guard's target doesn't apply here |
+| 14 | State ownership | <span class="ok">✓</span> `.basic-memory-workflow.json` (repo-local consent record), `.claude/basic-memory-project.txt` (identity override), `.claude/.last-saved-session` (save-evaluation marker), the rendered `save-session`/`save-session-maintenance` skills, and the hook/`.mcp.json` entries that wire them up; actual content lives in BM projects | <span class="ok">✓</span> Explicitly stateless: "configuration lives in `.claude/settings.json`, content lives in your Basic Memory projects" |
+| 15 | Typed task/decision knowledge representation | <span class="no">✗</span> No typed representation — backlog lives as `[problem]`/`[decision]`/`[fact]`-tagged observations inside one running status note, staleness tracked by `lib-open-items.sh`. (On this one project, each active backlog item is also manually dual-tagged into a separate `Task`/`Decision` note using the plugin's own schema, purely to feed the plugin's briefing query — a project-local bridge, not a setup-memory-workflow feature) | <span class="ok">✓</span> Native schema notes (`type:task`/`type:decision` with a `status` field), queried directly by the SessionStart briefing and `bm-orient`. No relation-linking convention of its own — any dual-tag relation is a project-local convention, not a plugin feature |
+| 16 | Multi-harness support | <span class="no">✗</span> Claude Code only | <span class="ok">✓</span> The same `bm hook` verbs serve Claude Code, Codex, and Pi (`hook.py`'s `PROFILES`) |
+
+## Install, rollback & testing
+
+These are process differences in how each side is set up, undone, and verified — not
+runtime capabilities, so they sit here rather than in the matrix above.
+
+**Install/rollout.** setup-memory-workflow: a reviewed, multi-step rollout — verify in
+a scratch environment with stubbed BM/Claude commands, deploy source through chezmoi,
+run the drift-check script per checkout (install missing pieces, repair version drift,
+or apply targeted fixes), verify the rendered skills, then explicitly grant consent
+from that checkout. The plugin itself was installed directly via
+`bm install claude-code --scope local` on this one repo — deliberately not declared in
+chezmoi's package manifest, confined to this checkout's untracked
+`.claude/settings.local.json`. The plugin: `bm install claude-code` at user, project,
+or local scope, then restart Claude Code; there's no consent step to run, because none
+exists.
+
+**Rollback.** setup-memory-workflow: documented per piece — revoke consent, restore
+from backup, and re-inspect for the install/consent/drift machinery; the dual-tagged
+Task/Decision notes are additive, so removing them needs no rollback procedure at all.
+The plugin: disable it (`/plugin uninstall` or removing the `enabledPlugins` entry),
+then separately revert the committed `basicMemory`/`outputStyle` keys for a full
+rollback; not documented in `architecture.md` itself.
+
+**Testing/verification harness.** setup-memory-workflow: `tests/test-bm1-contract.py`
+— sandboxed, network-denied, exercises the check → install → consent → authorize
+boundary and real BM tool-call shapes for the install/consent/drift machinery. The
+plugin-dependent rows (1–4, 9, 10, 15) have no automated harness of their own yet. The
+plugin: not covered in `architecture.md`; it ships its own
+`test_claude_session_start.py`/`test_claude_pre_compact.py` tests, seen locally but not
+described in that doc.
 
 ## Reading the matrix
 
-Rows 7, 8, 9 (the rollout-scope half), 10, 11, 13 still show *our* doc covering real
-machinery upstream's architecture doc doesn't even attempt — consent-gating,
-drift-management, and write-guarding remain genuinely custom-only. Row 5 is still a
-clean "not applicable" — no team/cloud concept exists on our side at all. Rows 6 and 12
-remain the two genuinely head-to-head comparisons, and both still hold up fine for this
-project.
+Five rows are setup-memory-workflow-only, where the plugin has no equivalent at all,
+or doesn't need one: 3 (unsaved-session detection), 8 (MCP registration/scope
+inspection), 9 (consent gating), 11 (versioning & drift detection), and 13 (write-path
+safety — see that row for why the plugin needs no guard of its own). Six rows are
+plugin-only, where setup-memory-workflow has nothing of its own: 2 (compaction
+checkpoints), 4 (ambient capture), 6 (team/shared-project model), 10 (lifecycle-event
+capture), 15 (typed task/decision notes — see that row's footnote on the project-local
+dual-tag bridge), and 16 (multi-harness support). The remaining five — 1, 5, 7, 12, 14
+— are head-to-head: both systems solve the same problem, independently and
+differently.
 
-Rows 1–3 changed character from v1: they used to show upstream flows our doc simply
-didn't cover. On this one project they're no longer hypothetical — Stage 2 turned the
-native briefing, PreCompact checkpoint, and ambient `outputStyle` capture on, and all
-three are now confirmed live and described in our own v2 doc. Row 15 is new: it's the
-concrete trace of the taxonomy gap rows 1 and 4 used to gesture at (upstream's briefing
-query vs. our tagged-observation convention) now actually being bridged, deliberately
-and reversibly, rather than left as a permanent blind spot.
+Row 9 is worth calling out on its own: setup-memory-workflow's consent gate is real
+and complete, but it has no reach into the plugin at all — the plugin's compaction
+checkpoint (row 2), ambient capture (row 4), and lifecycle-event logging (row 10, on
+by default) all bypass it whenever both systems are co-installed on the same project,
+as they are on this one.
+
+No row currently needs the <span class="partial">⚠</span> partially-supported state —
+every feature resolved cleanly to one system, the other, or both, once misattribution
+was corrected. The support key keeps that state defined for whichever row needs it
+next.
 
 ## Regenerating the PDF
 
@@ -82,13 +127,47 @@ at row boundaries across pages instead.
 Also avoid putting two or more `→`/similar symbols back-to-back with no
 surrounding spaces inside a long cell — with no legal word-wrap point, a
 renderer can overflow that line across the whole table width instead of
-wrapping it (seen 2026-12-02, row 11; fixed by spacing the arrows in that
-row's Ours cell).
+wrapping it (seen 2026-12-02; fixed by spacing the arrows in that row's cell).
+
+The <span class="ok">✓</span>/<span class="partial">⚠</span>/<span class="no">✗</span>
+support-key glyphs are plain Unicode (`✓`/`⚠`/`✗`) wrapped in `<span class="ok|partial|no">`,
+colored via `pdf-template.html`'s `.ok`/`.partial`/`.no` CSS classes rather than color
+emoji, so they render as consistent, print-friendly colored glyphs instead of
+font-dependent emoji art.
 
 ## Version history
 
-- **v1 (2026-12-02):** initial 14-row matrix against the Stage-1-only `setup-memory-workflow.md`.
-- **v2 (2026-12-02):** updated rows 1–4, 7, 9, 10, 11, 14 and added row 15, to reflect
-  `setup-memory-workflow.md` v2 (Stage 2 native-plugin pilot kept enabled on this project,
-  Stage 3 Task/Decision dual-tagging). Rewrote "Reading the matrix" accordingly. No upstream
-  research re-run — upstream cells unchanged from v1 except where directly quoted for contrast.
+- **v1 (2026-12-02):** initial 14-row matrix, written when `setup-memory-workflow.md`
+  covered only the install/consent/drift machinery, with no native-plugin involvement.
+- **v2 (2026-12-02):** updated rows 1–4, 7, 9, 10, 11, 14 and added row 15, once
+  `setup-memory-workflow.md` grew to cover the native plugin's SessionStart/PreCompact
+  hooks and ambient capture (enabled, local scope, this project only) and the
+  Task/Decision dual-tagging convention. Rewrote "Reading the matrix" accordingly. No
+  upstream research re-run — upstream cells unchanged from v1 except where directly
+  quoted for contrast.
+- **v3 (2026-12-02):** dropped "Stage N" references throughout in favor of plain
+  capability/scope descriptions, since that numbering is a project-rollout artifact
+  that won't mean anything once the rollout is finished. Moved install/rollout,
+  rollback, and testing-harness content out of the matrix into their own section.
+  Dropped "confirmed this session"-style verification narrative from cells; kept
+  brief inline provenance pointers (commit hashes, source-file citations). Matrix was
+  12 rows.
+- **v4 (2026-12-02):** clarified rows where "Ours" previously described the native
+  plugin's own mechanism at length. Added a ✓/⚠/✗ support-key glyph to the front of
+  every cell. Narrowed the `#` column.
+- **v5 (2026-12-02):** corrected systemic misattribution — several rows credited
+  setup-memory-workflow with capabilities actually provided entirely by the
+  co-installed plugin on this one project. Verified every row fresh against
+  `setup-memory-workflow.md`, the plugin's `architecture.md`, and its `hook.py`
+  source (fact-checked via an `oh-my-claudecode:verifier` agent). Dropped the
+  "Ours"/"Upstream" framing in favor of the two systems' actual names — this matrix
+  compares two systems as designed, not one project's particular deployment of both
+  side by side. Split `crash-recovery-hook.sh` out of the compaction row into its own
+  "Unsaved-session detection" row — it's a SessionStart heuristic, not a compaction
+  mechanism. Added three more previously-missing rows: lifecycle-event capture, MCP
+  registration/scope inspection, and multi-harness support. Fixed two stale/unsupported
+  plugin claims (compaction note-type when `sessionProfile: coding` is set; the write-
+  path mechanism, which is an MCP `bm_write` tool call, not an "atomic file write").
+  Dropped an unverifiable "135 commits behind" claim in favor of a directly-sourced
+  lag example. Matrix is now 16 rows; no row currently needs the ⚠ partial-support
+  state once misattribution was fixed.
