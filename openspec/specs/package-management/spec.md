@@ -329,7 +329,7 @@ Homebrew itself SHALL be installed via `remote_install.sh` if not already presen
 - **AND** SHALL pass all arguments through unmodified
 
 ### Requirement: Package Categories
-Packages SHALL be organized into logical categories based on their purpose. Each category MAY contain the following keys: `taps`, `brews`, `casks`, `mas`, `sdkman`, `uv`, `bun`, `cargo`, and `brew_env`.
+Packages SHALL be organized into logical categories based on their purpose. Each category MAY contain the following keys: `taps`, `brews`, `casks`, `mas`, `sdkman`, `uv`, `bun`, `cargo`, `brew_env`, and `brew_args`.
 
 #### Scenario: Core packages
 - **WHEN** packages are essential for basic system operation
@@ -358,6 +358,11 @@ Packages SHALL be organized into logical categories based on their purpose. Each
 #### Scenario: Mobile/network packages
 - **WHEN** packages are VPN or network tools (Tunnelblick, WireGuard)
 - **THEN** they SHALL be placed in the `mobile` tag category
+
+#### Scenario: brew_args scoped to brews only
+- **WHEN** a category declares `brew_args`
+- **THEN** its keys SHALL refer to entries in that category's or another active category's `brews` list
+- **AND** `brew_args` SHALL NOT be used to attach install flags to `casks`, `taps`, or `mas` entries
 
 ### Requirement: Category-Level Brew Install Environment Variables
 Any tag category in `packages.yaml` MAY declare an optional `brew_env` key containing a string-to-string map of environment variable names to values. These variables SHALL be exported into the shell environment before `brew bundle` runs, making them available to all Homebrew formula and cask installations in that bundle run.
