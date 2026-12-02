@@ -233,6 +233,7 @@ The following scripts are currently implemented (as of baseline):
 **Package Management (20-29):**
 - `20`: Install SDKMAN (Java SDK manager)
 - `21`: Install uv (Python package manager)
+- `22`: Ensure the Xcode Metal compiler toolchain is available, gated on a Metal-dependent formula being present in the resolved `brews` for the active tag set
 - `23`: Brew bundle install essential packages from packages.yaml
 - `24`: Install SDKs via SDKMAN from packages.yaml
 - `25`: Install UV tools from packages.yaml

@@ -1,0 +1,71 @@
+{{- $metalFormulae := list "jundot/omlx/omlx" -}}
+{{- $brewGroups := includeTemplate "package-layer-items" (merge (dict "key" "brews") .) | fromJson -}}
+{{- $needsMetal := false -}}
+{{- range $brewGroups -}}
+  {{- range .items -}}
+    {{- if has . $metalFormulae -}}
+      {{- $needsMetal = true -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if and (eq .chezmoi.os "darwin") $needsMetal -}}
+#!/bin/bash
+
+# run_onchange trigger - packages.yaml changes or every 7 days:  {{ includeTemplate "time-bucket" (dict "days" 7) }}
+# Gated on a Metal-dependent formula ({{ $metalFormulae | toJson }}) being present
+# in the brews resolved for this machine's active tag set — see
+# openspec/changes/manage-omlx-metal-toolchain/design.md for why this is a
+# formula-presence check rather than a tag check.
+
+set -euo pipefail
+
+source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+
+if ! require_tools xcrun; then
+    exit 1
+fi
+
+if xcrun metal --version >/dev/null 2>&1; then
+    print_message "skip" "Metal compiler already available — skipping toolchain provisioning"
+    exit 0
+fi
+
+print_message "info" "Metal compiler unavailable — clearing a possibly stale xcrun lookup cache and rechecking..."
+rm -f "${TMPDIR:-/tmp}/xcrun_db"
+
+if xcrun metal --version >/dev/null 2>&1; then
+    print_message "success" "Metal compiler became available after clearing the stale xcrun lookup cache"
+    exit 0
+fi
+
+xcode_dev_dir="$(xcode-select -p 2>/dev/null || true)"
+if [[ "$xcode_dev_dir" != *"Xcode.app"* ]]; then
+    # /usr/bin/xcodebuild always exists (even with only Command Line Tools
+    # installed), so command_exists can't detect this — xcode-select -p
+    # resolving outside an Xcode.app path is the actual CLT-only signal.
+    print_message "skip" "Only Command Line Tools are selected (xcode-select -p: ${xcode_dev_dir:-none}) — MetalToolchain requires full Xcode.app; install it, run 'xcode-select --switch /Applications/Xcode.app', then run 'chezmoi apply' again"
+    exit 0
+fi
+
+if [ -t 0 ]; then
+    read -p "🛠️  Download the Metal compiler toolchain now (large download, requires Xcode.app)? (y/N): " -n 1 -r
+    echo
+else
+    print_message "skip" "Non-interactive session (no TTY) — defaulting to skip Metal toolchain download"
+    REPLY="N"
+fi
+
+if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+    print_message "skip" "Skipping Metal toolchain download"
+    exit 0
+fi
+
+print_message "info" "Downloading the Metal compiler toolchain via xcodebuild..."
+if xcodebuild -downloadComponent MetalToolchain; then
+    print_message "success" "Metal compiler toolchain installed"
+else
+    print_message "warning" "Failed to download the Metal compiler toolchain — a Metal-dependent formula build may fail; run 'chezmoi apply' again after resolving the issue"
+fi
+
+exit 0
+{{ end -}}
