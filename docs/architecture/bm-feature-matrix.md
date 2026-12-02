@@ -40,7 +40,7 @@ progresses. See the `chezmoi` Basic Memory project's decision trail (starting at
 | 8 | Versioning & drift detection of the tooling itself | Core feature: `check-drift.sh`'s `check`/`update`/`apply` pieces, version markers, foreign-hook preservation | Not a thing upstream — no versioned "pieces," no drift-detection of the plugin's own installed state (confirmed this session: `bm doctor` is index/materialization health only) |
 | 9 | Install/rollout process | 5-step reviewed rollout (Stage 1). Stage 2's pilot used `bm install claude-code --scope local` directly — deliberately **not** rolled into chezmoi's declared package manifest, confined to this one checkout's untracked `.claude/settings.local.json` | `bm install claude-code` (user/project/local scope), restart Claude Code; no per-project consent step (none exists) |
 | 10 | Rollback procedure | Documented per stage: Stage 1 (revoke consent → restore from backup → re-inspect), Stage 2 (disable plugin; separately revert the committed `basicMemory`/`outputStyle` keys for a full rollback), Stage 3 (additive notes, no rollback needed) | Not documented in this doc (plugin uninstall is presumably just `claude plugin` removal, not covered here) |
-| 11 | Testing/verification harness | `tests/test-bm1-contract.py` — sandboxed, network-denied, exercises check→install→consent→authorize boundary and real BM tool-call shapes. Stage 2/3 have no equivalent automated harness yet — verified manually this session (real SessionStart, real `/compact`, real checkpoint) | Not in this doc; plugin ships its own `test_claude_session_start.py`/`test_claude_pre_compact.py` (seen locally this session, not described in this architecture doc) |
+| 11 | Testing/verification harness | `tests/test-bm1-contract.py` — sandboxed, network-denied, exercises check → install → consent → authorize boundary and real BM tool-call shapes. Stage 2/3 have no equivalent automated harness yet — verified manually this session (real SessionStart, real `/compact`, real checkpoint) | Not in this doc; plugin ships its own `test_claude_session_start.py`/`test_claude_pre_compact.py` (seen locally this session, not described in this architecture doc) |
 | 12 | BM runtime/dependency management | `basic-memory>=1,<2` via uv, MCP launches the same installed executable (no second unpinned uvx env) | Hooks resolve their own `basic-memory>=<floor>` via `uv run --script` independently (confirmed this session: this is why the hook logic can lag true upstream — pinned to a PyPI release, currently 135 commits behind) |
 | 13 | Write-path safety | Core feature: PreToolUse write-guard denies direct Bash/Edit/Write into BM's notes store; heuristic, not a sandbox | Not applicable — the plugin's own writes never go through Claude's tool-call pipeline at all (confirmed this session: in-process ASGI client + atomic file write, no shell/subprocess) |
 | 14 | State ownership | Config split three ways on this project: committed `.claude/settings.json` (`basicMemory.*`, `outputStyle` — Stage 2) + untracked `.claude/settings.local.json` (`enabledPlugins`, `extraKnownMarketplaces` — Stage 2 plugin registration, local-scope pilot only) + `.basic-memory-workflow.json` (repo-local, Stage 1 consent); content in BM projects | Explicitly stateless plugin — "configuration lives in `.claude/settings.json`, content lives in your Basic Memory projects" |
@@ -62,6 +62,28 @@ three are now confirmed live and described in our own v2 doc. Row 15 is new: it'
 concrete trace of the taxonomy gap rows 1 and 4 used to gesture at (upstream's briefing
 query vs. our tagged-observation convention) now actually being bridged, deliberately
 and reversibly, rather than left as a permanent blind spot.
+
+## Regenerating the PDF
+
+```sh
+./render-pdf.sh
+```
+
+Markdown → HTML goes through pandoc (`pdf-template.html` supplies the A4-
+landscape/dark-header styling, recovered from the original 2026-12-02 hand-
+built version); HTML → PDF goes through headless Chrome's print-to-pdf. This
+combination was adopted 2026-12-02 after `pandoc --pdf-engine=typst` produced
+a much worse result on this table: typst wraps a markdown table in a
+non-breakable figure, which overflows and overlaps once the table is too tall
+for one page, and its justify/line-breaking also mis-renders at least one
+cell regardless of that fix. Chrome's print layout breaks this table cleanly
+at row boundaries across pages instead.
+
+Also avoid putting two or more `→`/similar symbols back-to-back with no
+surrounding spaces inside a long cell — with no legal word-wrap point, a
+renderer can overflow that line across the whole table width instead of
+wrapping it (seen 2026-12-02, row 11; fixed by spacing the arrows in that
+row's Ours cell).
 
 ## Version history
 
