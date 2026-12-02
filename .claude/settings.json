@@ -32,5 +32,6 @@
     "sessionProfile": "coding",
     "repository": "cearley/dotfiles",
     "placementConventions": "Session checkpoints and notes live under sessions/, reference material under reference/, and project status notes under status/."
-  }
+  },
+  "outputStyle": "basic-memory"
 }
