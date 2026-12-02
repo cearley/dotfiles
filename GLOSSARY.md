@@ -36,3 +36,14 @@ ranking. KeePassXC is the default tier, for secrets used outside chezmoi-rendere
 files. SOPS+age-encrypted repo files are the second tier, reserved for secrets
 that exist solely to render chezmoi-managed files.
 Canonical: `openspec/specs/secret-management/spec.md`, `openspec/specs/sops-age-encryption/spec.md`
+
+## chezmoi-expert (skill)
+The Claude Code skill at `.claude/skills/chezmoi-expert/`. Despite the name, it is
+**not** a general chezmoi reference — in this repo it covers only what's specific
+to this repo's setup: resolving "has changed since chezmoi last wrote it?" drift,
+`create_`/`modify_`/template-edit choices, and this repo's KeePassXC/SOPS+age
+non-interactive quirks. Generic chezmoi command syntax, flags, and attribute-prefix
+meanings are deliberately left to `chezmoi --help`, not restated here. Also
+distinct from the separate `chezmoi` skill, which covers package/external-dependency
+management — a chezmoi-expert question about package management is out of scope.
+Canonical: `.claude/skills/chezmoi-expert/SKILL.md`
