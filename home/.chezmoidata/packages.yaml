@@ -129,6 +129,7 @@ packages:
       - 'localstack/tap/localstack-cli'
       - 'lynis'
       - 'nuget'
+      - 'pandoc'                       # Markdown/doc converter; paired with typst below for lightweight PDF generation (no LaTeX distro needed)
       - 'pipx'
       - 'pkgconf'
       - 'qltysh/tap/qlty'              # Code quality CLI: linting, formatting, security (successor to Code Climate)
@@ -137,6 +138,7 @@ packages:
       - 'snyk-cli'
       - 'sops'                         # Encrypts/decrypts structured and binary secrets using age/PGP/KMS backends
       - 'sqlite'
+      - 'typst'                        # Modern typesetting engine; used as pandoc's PDF engine (`pandoc --pdf-engine=typst`) to avoid the heavy basictex/LaTeX cask
       casks:
       - 'azure-cli'                    # Formerly a homebrew-core formula; now ships as a cask
       - 'db-browser-for-sqlite'
