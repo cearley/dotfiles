@@ -11,17 +11,21 @@
   p { margin: 4px 0; }
   ul { margin: 4px 0; padding-left: 20px; }
   li { margin: 2px 0; }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 9pt; }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 8px; font-size: 9pt; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; }
-  th, td { border: 1px solid #ccc; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th, td { border: 1px solid #ccc; padding: 5px 7px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
   th { background: #2b3a55; color: #fff; font-size: 9pt; }
   tbody tr:nth-child(even) { background: #f6f7f9; }
-  table th:nth-child(1), table td:nth-child(1) { width: 2%; text-align: center; font-weight: 600; color: #555; white-space: nowrap; }
-  table th:nth-child(2), table td:nth-child(2) { width: 13%; font-weight: 600; }
+  table th:nth-child(1), table td:nth-child(1) { width: 20px; padding-left: 3px; padding-right: 3px; text-align: center; font-weight: 600; color: #555; white-space: nowrap; }
+  table th:nth-child(2), table td:nth-child(2) { width: 12%; font-weight: 600; }
   table th:nth-child(3), table td:nth-child(3),
-  table th:nth-child(4), table td:nth-child(4) { width: 42.5%; }
+  table th:nth-child(4), table td:nth-child(4) { width: 44%; }
   code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 8.7pt; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  th code { background: transparent; color: inherit; }
+  .ok { color: #1a7f37; font-weight: 700; }
+  .no { color: #cf222e; font-weight: 700; }
+  .partial { color: #9a6700; font-weight: 700; }
   pre { background: #f6f7f9; border: 1px solid #ddd; border-radius: 4px; padding: 8px 10px; font-size: 8.5pt; overflow-wrap: break-word; white-space: pre-wrap; break-inside: avoid; }
   pre code { background: none; padding: 0; }
 </style>
