@@ -218,7 +218,7 @@ the pilot enabled here.
 the coexistence risk that would have justified reverting didn't materialize. Do not
 extend scope to Codex or to other projects without a separate explicit decision.
 
-## Stage 3 — typed knowledge adoption (in progress)
+## Stage 3 — typed knowledge adoption (resolved)
 
 Decision (2026-12-02): dual-tag the existing backlog and adopt the Task/Decision schemas
 going forward, rather than migrating existing notes wholesale or leaving the native
@@ -234,10 +234,12 @@ system of record for staleness tracking. The one `[fact]` item has no Task/Decis
 equivalent and was left as-is. This is why the native briefing now shows real content
 (e.g. "Active tasks (N)") instead of coming back empty.
 
-**Not yet decided:** whether creating the matching Task/Decision note becomes an
-automatic step inside `save-session`'s template, or stays a manual follow-up via the
-`memory-tasks` skill. Until that's resolved, a new backlog item found during a save may
-exist only as an `open-item` note and be invisible to the native briefing again.
+**Resolved (2026-12-02, commit `04a0a6c`):** new Task/Decision notes are created
+automatically, without asking, whenever a project's standing consent is GRANTED (this
+project's); projects without standing consent keep the existing offer-and-wait behavior.
+This ties into `save-session`'s existing consent-gated save authorization rather than
+adding a second independent policy — see "Decision: automatic BM writes when consent is
+GRANTED" in the `chezmoi` Basic Memory project.
 
 ## Conservative rollback
 
@@ -271,3 +273,8 @@ beyond removing the notes if desired.
   `outputStyle` capture, PreCompact checkpoint, structured `bm-checkpoint`) and Stage 3
   (Task/Decision dual-tagging decision and its 16-note consequence). Conservative rollback
   section split per stage. No Stage 1 content changed.
+- **v2 correction (2026-12-02):** Stage 3's automatic-vs-manual Task/Decision creation
+  question had already been resolved (commit `04a0a6c`, an ancestor of this doc's own
+  `7a94df1`) by the time v2 was first written, but the text still said "Not yet decided."
+  Fixed in place rather than bumping to v3, since nothing about the doc's scope changed —
+  only a stale claim.
