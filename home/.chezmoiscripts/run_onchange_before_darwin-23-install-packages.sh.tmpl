@@ -31,20 +31,27 @@ print_message "info" "Installing packages using Homebrew..."
 {{- $masGroups := includeTemplate "package-layer-items" (merge (dict "key" "mas") .) | fromJson -}}
 {{- $envGroups := includeTemplate "package-layer-items" (merge (dict "key" "brew_env") .) | fromJson -}}
 {{- $argGroups := includeTemplate "package-layer-items" (merge (dict "key" "brew_args") .) | fromJson -}}
+{{- $urlGroups := includeTemplate "package-layer-items" (merge (dict "key" "tap_urls") .) | fromJson -}}
 
 # Pre-tap all required sources before brew bundle runs.
 # brew bundle's fetch/validation phase checks casks before tap declarations
 # in the Brewfile are processed, which fails on fresh machines where the
 # tap is not yet registered.
 print_message "info" "Adding Homebrew taps..."
+{{- $allTapUrls := dict }}
+{{- range $urlGroups }}
+  {{- range $k, $v := .items }}
+    {{- $allTapUrls = set $allTapUrls $k $v }}
+  {{- end }}
+{{- end }}
 {{- range .packages.darwin.taps }}
 {{ if has . $.packages.darwin.trusted }}brew trust {{ . | quote }} && {{ end -}}
-brew tap {{ . | quote }}
+brew tap {{ . | quote }}{{ if hasKey $allTapUrls . }} {{ index $allTapUrls . }}{{ end }}
 {{- end }}
 {{- range $tapGroups }}
   {{- range .items }}
 {{ if has . $.packages.darwin.trusted }}brew trust {{ . | quote }} && {{ end -}}
-brew tap {{ . | quote }}
+brew tap {{ . | quote }}{{ if hasKey $allTapUrls . }} {{ index $allTapUrls . }}{{ end }}
 {{- end }}
 {{- end }}
 
@@ -104,7 +111,7 @@ export {{ $k }}={{ $v | quote }}
 brew_exit=0
 brew bundle install --no-upgrade -v --file=/dev/stdin <<'BUNDLE_EOF' || brew_exit=$?
 {{- range .packages.darwin.taps }}
-tap {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
+tap {{ . | quote }}{{ if hasKey $allTapUrls . }}, {{ index $allTapUrls . | quote }}{{ end }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
 {{- end }}
 
 {{- range $category := prepend .tag_choices "core" }}
@@ -115,7 +122,7 @@ tap {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end
 # Install {{ $category }} packages
     {{- if $tapItems }}
 {{ range $tapItems -}}
-tap {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
+tap {{ . | quote }}{{ if hasKey $allTapUrls . }}, {{ index $allTapUrls . | quote }}{{ end }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
 {{ end -}}
     {{- end }}
 
@@ -178,7 +185,7 @@ combined_brewfile=$(mktemp)
 trap 'rm -f "$combined_brewfile"' EXIT
 cat >"$combined_brewfile" <<'CHECK_EOF'
 {{- range .packages.darwin.taps }}
-tap {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
+tap {{ . | quote }}{{ if hasKey $allTapUrls . }}, {{ index $allTapUrls . | quote }}{{ end }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
 {{- end }}
 {{- range $category := prepend .tag_choices "core" }}
   {{- $tapItems := index $tapByCategory $category }}
@@ -190,7 +197,7 @@ tap {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end
 # {{ $category }} packages
     {{- if $tapItems }}
 {{ range $tapItems -}}
-tap {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
+tap {{ . | quote }}{{ if hasKey $allTapUrls . }}, {{ index $allTapUrls . | quote }}{{ end }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
 {{ end -}}
     {{- end }}
 
