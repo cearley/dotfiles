@@ -17,7 +17,6 @@ home/.chezmoiscripts/run_onchange_after_darwin-40-load-claude-launchagent.sh.tmp
 home/.chezmoiscripts/run_onchange_after_darwin-41-build-hcom-from-source.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-43-setup-age-key.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-44-migrate-claude-md-symlinks.sh.tmpl
-home/.chezmoiscripts/run_onchange_after_darwin-45-setup-github-auth.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-46-setup-ssh-github.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-47-setup-azure-auth.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-49-setup-ccenv.sh.tmpl

@@ -62,6 +62,24 @@ setup_gh_cli() {
     fi
 }
 
+setup_gh_git_credential_helper() {
+    print_message "info" "Pointing git's github.com credential helper at gh"
+
+    # osxkeychain (configured above) needs either an already-cached item or a
+    # GUI/TTY session to satisfy a Keychain access prompt -- unavailable in
+    # non-interactive/headless sessions (e.g. agent-driven shells with no
+    # controlling terminal), which then fail outright instead of falling back.
+    # `gh auth setup-git` scopes a `credential.https://github.com.helper`
+    # (and gist.github.com) override to `!gh auth git-credential`, which reads
+    # gh's own token resolution (GITHUB_TOKEN env or its stored auth) with no
+    # TTY/GUI needed. It takes precedence over the global osxkeychain helper
+    # for these hosts only; idempotent, safe to re-run every time this script
+    # fires (i.e. whenever the GitHub token changes).
+    gh auth setup-git --hostname github.com
+
+    print_message "success" "git will use 'gh auth git-credential' for github.com"
+}
+
 setup_npm_github() {
     {{- if and (ne .gh_packages_owner "") (ne .gh_npm_registry "") }}
     print_message "info" "Configuring npm for GitHub Packages"
@@ -136,6 +154,10 @@ main() {
     # Set up GitHub CLI
     setup_gh_cli
 
+    # Point git's github.com credential resolution at gh (must run after
+    # setup_gh_cli, which establishes gh's own auth)
+    setup_gh_git_credential_helper
+
     # Set up package managers (conditional - only if configured)
     setup_npm_github
     setup_nuget_github
@@ -146,5 +168,4 @@ main() {
 }
 
 main "$@"
-
 {{ end -}}
