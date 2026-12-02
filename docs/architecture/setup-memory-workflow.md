@@ -1,11 +1,23 @@
-# Session memory workflow: stage 1
+# Session memory workflow
+
+**Version:** v2 (2026-12-02). See [Version history](#version-history) below. The v1 text
+(Stage 1 only, 2026-11-14) is archived at
+[`archive/setup-memory-workflow-v1-stage1.md`](./archive/setup-memory-workflow-v1-stage1.md).
 
 `home/dot_claude/skills/setup-memory-workflow/` owns the shared helpers and rendered
-project skills. This stage stabilizes the existing workflow on Basic Memory 1.x.
-It retains one mutable current-status note and an append-only session log; it does
-not install native BM plugins/hooks, enable cloud capture or redesign logs.
+project skills described in Stage 1 below. That stage stabilized the existing workflow
+on Basic Memory 1.x: one mutable current-status note, an append-only session log, and
+no native BM plugin/hook involvement. Stage 1 is still accurate and still the whole
+story for most projects on this machine. **This project (`chezmoi`) is no longer Stage-1-
+only**: Stage 2 (native plugin pilot) and Stage 3 (typed knowledge adoption) are now
+partly live here, described in their own sections below, after the architecture review's
+[Staged Handoff](https://github.com/basicmachines-co/basic-memory) plan (tracked in the
+`chezmoi` Basic Memory project's decision trail — see
+[`bm-feature-matrix.md`](./bm-feature-matrix.md) for the full upstream comparison).
 
-## Runtime and configuration
+## Stage 1 — bounded stabilization (stable, every project)
+
+### Runtime and configuration
 
 The `ai` package manifest installs `basic-memory>=1,<2` through uv. Managed local
 MCP registrations launch that installed executable with `basic-memory mcp`, avoiding
@@ -40,15 +52,16 @@ BM registration and custom storage paths; report identity/routing conflicts rath
 than overwriting them. Customized/cloud entries are preserved for explicit review.
 Profile settings/plugins/history are independent, even when skills/rules are shared.
 
-## Project artifacts and commands
+### Project artifacts and commands
 
 Project identity resolves from a nonblank `.claude/basic-memory-project.txt` override
 or the checkout name. Rendered `save-session` and manual-only
-`save-session-maintenance` skills bake this identity and version 20. Shared reminder,
-recovery-detection and write-guard scripts inspect live checkout state at runtime;
-they are deliberate exceptions to template identity baking. Project hook commands
-and `.mcp.json` connect these shared pieces. `.claude/.last-saved-session` tracks an
-authorized save evaluation; it is not proof that an earlier process ended cleanly.
+`save-session-maintenance` skills bake this identity and a version marker. Shared
+reminder, recovery-detection and write-guard scripts inspect live checkout state at
+runtime; they are deliberate exceptions to template identity baking. Project hook
+commands and `.mcp.json` connect these shared pieces. `.claude/.last-saved-session`
+tracks an authorized save evaluation; it is not proof that an earlier process ended
+cleanly.
 
 | Command | Effect |
 | --- | --- |
@@ -68,7 +81,7 @@ insufficient. Preserve native `bm hook` commands, unfamiliar scripts, foreign si
 and group order. Ambiguous content needs manual review; targeted apply must not sweep
 unrelated pieces. No setup/repair command grants consent as a side effect.
 
-## Consent and save boundaries
+### Consent and save boundaries
 
 The workflow owns `<project-root>/.basic-memory-workflow.json` with this strict v1
 schema (illustrative only; this example is not a grant):
@@ -108,9 +121,11 @@ Host tool approvals are independent: managed profile `bm_write` and `bm_edit` as
 entries remain in force. Standing consent removes redundant model questions, not host
 approval prompts. The direct-write guard is a heuristic agent safeguard directing
 writes through BM tools; it is not a security sandbox and does not prohibit external
-human edits. Native capture has its own runtime and is outside this stage's policy.
+human edits. **Native capture (Stage 2 below) has its own runtime, its own on/off switch
+(`outputStyle`), and no equivalent per-project consent gate — see the gap called out at
+the end of the Stage 2 section.**
 
-## Deployment and re-enrollment
+### Deployment and re-enrollment
 
 1. Verify source in scratch projects with stubbed BM/Claude commands and mock homes.
    Render affected chezmoi templates with `tests/run-template` and mock secrets.
@@ -132,17 +147,7 @@ human edits. Native capture has its own runtime and is outside this stage's poli
 These are rollout instructions, not actions performed by the source change. Never
 run grant examples in a real checkout merely to test them.
 
-## Conservative rollback
-
-First revoke standing consent in each affected checkout while the v20 helper is
-available. Restore the reviewed source and project artifacts from known backups,
-preserving notes, custom registrations, foreign hooks and unrelated settings. Retain
-explicit-save-only global instructions: older rendered skills do not enforce this
-consent policy and must not resume automatic recording. A runtime downgrade needs
-separate BM compatibility review; do not automatically downgrade notes/data or blindly
-replay partially completed saves. Re-inspect the restored configuration before use.
-
-## Opt-in runtime contract verification
+### Opt-in runtime contract verification
 
 With Basic Memory 1.x already installed, run:
 
@@ -167,3 +172,102 @@ revision conflicts and a successful status edit followed by a refused log append
 without duplicate mutation. This tests the BM contract, not a fabricated executable
 save workflow. Authorization/marker fixtures and review of model instructions remain
 separate checks. Run without `--run` to skip the installed-runtime integration.
+
+## Stage 2 — native plugin pilot (live, local scope, this project only)
+
+The upstream Basic Memory Claude Code plugin (`basic-memory@basicmachines-co`) is
+installed on this one checkout at **local scope**: `bm install claude-code --scope local`
+registered it in this repo's own untracked `.claude/settings.local.json`
+(`enabledPlugins`, `extraKnownMarketplaces`) — not committed, not chezmoi-managed, and
+not rolled out to any other project or machine. `/basic-memory:bm-claude-code-setup`
+(renamed from `bm-setup` upstream on 2026-12-01) then provisioned three schema notes in
+this BM project (`schemas/Task.md`, `schemas/Decision.md`, `schemas/Coding Session.md`).
+
+Separately, this project's **tracked** `.claude/settings.json` carries a committed
+`basicMemory` block (`primaryProject`, `sessionProfile: coding`, `repository`,
+`placementConventions`) and `outputStyle: "basic-memory"` (commit `43bb734`). That turns
+on two native runtime behaviors that Stage 1 explicitly did not touch:
+
+- **Session-start briefing.** A native "Basic Memory — session context" block now fires
+  at every `SessionStart` alongside (not instead of) the existing `session-reminder.sh`
+  excerpt from Stage 1 — confirmed coexisting cleanly, no errors, in a real session.
+- **Ambient capture reflex.** `outputStyle: basic-memory` is an opt-in, coarse on/off
+  switch for in-conversation search-before-answering and inline `type:decision` capture —
+  independent of, and with no equivalent to, Stage 1's per-project consent gate (see the
+  note at the end of the Consent and save boundaries section above).
+- **Compaction checkpoint.** The plugin's `PreCompact` hook writes an extractive (not
+  summarized, despite upstream's own DESIGN.md calling that planned) `type: session` note.
+  Confirmed firing cleanly alongside this repo's four pre-existing `PreCompact` hooks
+  (`session-topic-capture`, `pre-compact.mjs`, `project-memory-precompact.mjs`,
+  `wiki-pre-compact.mjs`) in a real `/compact` run.
+- **Structured `/basic-memory:bm-checkpoint`.** With the `basicMemory` config in place,
+  a deliberate checkpoint now produces genuine structured `coding_session` frontmatter
+  (`repository`, `repo_root`, `branch`, `git_sha`) instead of falling back to prose.
+
+A real taxonomy gap was found and is now **partly closed**: the native briefing's
+active-task/open-decision queries are hardcoded to `note_types=["task"]`/`["decision"]`
+with `status=active`/`open` — non-configurable, confirmed in upstream `hook.py` — and this
+project's backlog lived entirely as `[problem]`/`[decision]`/`[fact]`-tagged observations
+inside one running status note, so those queries came back empty regardless of real
+backlog size. See Stage 3 below for how that's being addressed. Stage 2's pilot
+deliberately narrowed scope to Claude Code only (not Codex) and to this one project (not
+a machine-wide rollout); both remain explicit future decisions, not implied by keeping
+the pilot enabled here.
+
+**Recommendation in force:** keep native hooks enabled on this project past the pilot —
+the coexistence risk that would have justified reverting didn't materialize. Do not
+extend scope to Codex or to other projects without a separate explicit decision.
+
+## Stage 3 — typed knowledge adoption (in progress)
+
+Decision (2026-12-02): dual-tag the existing backlog and adopt the Task/Decision schemas
+going forward, rather than migrating existing notes wholesale or leaving the native
+briefing permanently blind. A wholesale retype would have broken
+`lib-open-items.sh`'s staleness tracking (`found_session`/`last_touched_session`,
+`STALE_SESSION_THRESHOLD`) and `bm_schema validate note_type=open-item` — exactly the
+kind of mass rewrite Stage 1 and the original Stage 3 plan both warned against.
+
+What actually happened: 16 new `tasks/Task: <slug>.md` notes (`status: active`), one per
+`[problem]` item in the status note's Open section as of 2026-12-02, each `relates_to`
+its original `open-items/Open: <slug>.md` note, which is left unchanged and still the
+system of record for staleness tracking. The one `[fact]` item has no Task/Decision
+equivalent and was left as-is. This is why the native briefing now shows real content
+(e.g. "Active tasks (N)") instead of coming back empty.
+
+**Not yet decided:** whether creating the matching Task/Decision note becomes an
+automatic step inside `save-session`'s template, or stays a manual follow-up via the
+`memory-tasks` skill. Until that's resolved, a new backlog item found during a save may
+exist only as an `open-item` note and be invisible to the native briefing again.
+
+## Conservative rollback
+
+**Stage 1:** first revoke standing consent in each affected checkout while the setup-
+memory-workflow helper is available. Restore the reviewed source and project artifacts
+from known backups, preserving notes, custom registrations, foreign hooks and unrelated
+settings. Retain explicit-save-only global instructions: older rendered skills do not
+enforce this consent policy and must not resume automatic recording. A runtime downgrade
+needs separate BM compatibility review; do not automatically downgrade notes/data or
+blindly replay partially completed saves. Re-inspect the restored configuration before
+use.
+
+**Stage 2:** disabling the plugin (`/plugin uninstall` or removing the `enabledPlugins`
+entry from this checkout's untracked `.claude/settings.local.json`) stops native hooks
+firing; it does not touch the committed `basicMemory`/`outputStyle` keys in
+`.claude/settings.json`, which must be reverted separately (and independently disable
+the ambient capture reflex) if the goal is a full rollback rather than just stopping the
+plugin's own hooks.
+
+**Stage 3:** the dual-tagged `Task`/`Decision` notes are additive and relation-linked, not
+a replacement — deleting them (or leaving them stale) has no effect on the `open-item`
+notes or `lib-open-items.sh`'s tracking, so this stage alone needs no rollback procedure
+beyond removing the notes if desired.
+
+## Version history
+
+- **v1 (2026-11-14):** Stage 1 only. Archived at
+  [`archive/setup-memory-workflow-v1-stage1.md`](./archive/setup-memory-workflow-v1-stage1.md).
+- **v2 (2026-12-02):** Adds Stage 2 (native `basic-memory@basicmachines-co` plugin piloted
+  and kept enabled, local scope, this project only — SessionStart briefing, ambient
+  `outputStyle` capture, PreCompact checkpoint, structured `bm-checkpoint`) and Stage 3
+  (Task/Decision dual-tagging decision and its 16-note consequence). Conservative rollback
+  section split per stage. No Stage 1 content changed.
