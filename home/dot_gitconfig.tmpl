@@ -14,6 +14,10 @@
 
 [credential "https://github.com"]
 	username = {{ .gh_username }}
+{{- if lookPath "gh" }}
+	helper = 
+	helper = !{{ lookPath "gh" }} auth git-credential
+{{- end }}
 
 {{- if and (has "work" .tags) .has_keepassxc_db (ne .azure_devops_org "") }}
 
@@ -60,4 +64,9 @@
 {{ if has "ai" .tags -}}
 [gitbutler]
 	aiModelProvider = anthropic
+{{- end }}
+{{- if lookPath "gh" }}
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !{{ lookPath "gh" }} auth git-credential
 {{- end }}
