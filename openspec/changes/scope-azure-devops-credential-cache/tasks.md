@@ -13,7 +13,7 @@
 - [x] 2.2 From a terminal bound to the Window Server session (e.g. iTerm2), run `git fetch` against an Azure DevOps repo and confirm it succeeds, prompting at most once
 - [x] 2.3 From a Herdr-spawned terminal on the same machine, run `git fetch` against the same repo and confirm it succeeds without any `-25308` / Keychain interaction error
 - [x] 2.4 Confirm the credential is shared across terminals on the same machine within the cache window (fetch from a second, freshly opened terminal without being re-prompted)
-- [ ] 2.5 Repeat 2.1-2.4 on the MacBook Pro, since the cache daemon and its 30-day window are per-machine, not shared — blocked until this change is pushed and `chezmoi update` is run there
+- [x] 2.5 Repeat 2.1-2.4 on the MacBook Pro, since the cache daemon and its 30-day window are per-machine, not shared — blocked until this change is pushed and `chezmoi update` is run there
 
 ## Workflow follow-up
 
