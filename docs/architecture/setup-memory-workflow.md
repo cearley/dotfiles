@@ -1,6 +1,6 @@
 # Session memory workflow
 
-**Version:** v2 (2026-12-02). See [Version history](#version-history) below. The v1 text
+**Version:** v3 (2026-12-03). See [Version history](#version-history) below. The v1 text
 (Stage 1 only, 2026-11-14) is archived at
 [`archive/setup-memory-workflow-v1-stage1.md`](./archive/setup-memory-workflow-v1-stage1.md).
 
@@ -241,6 +241,42 @@ This ties into `save-session`'s existing consent-gated save authorization rather
 adding a second independent policy — see "Decision: automatic BM writes when consent is
 GRANTED" in the `chezmoi` Basic Memory project.
 
+## Stage 4 — backlog unified on the Task schema (resolved)
+
+Decision and implementation (OpenSpec change `unify-smw-tasks-schema`, archived
+2026-12-03): retire the Stage 3 dual-tag bridge entirely. `open-items/` notes and their
+separately created Task-note twins are merged into one Task note per backlog item,
+extended with optional `category`/`found_session`/`last_touched_session`/`severity`/
+`relates_to` fields and a `stale` status value — `stale` sits outside the plugin's own
+hardcoded `status=="active"` SessionStart/`bm-orient`/`bm-status` query, so a stale task
+silently drops out of the native briefing without being moved or deleted. The merge is a
+one-time, per-project, agent-driven operation, not an ongoing dual-write.
+
+What changed mechanically:
+
+- `setup-memory-workflow` now seeds and updates this schema extension itself
+  (`schemas/Task.md`, bumped to `version: 2`), independent of whether the basic-memory
+  plugin or its `bm-claude-code-setup` skill is installed — using the same agent-driven
+  check-then-write mechanism that skill uses for its own schema seeding (there is no
+  scriptable local CLI command for writing a Basic Memory note).
+- `session-reminder.sh`'s SessionStart excerpt, the open-backlog live-item cap, and
+  `check-drift.sh open-staleness` all read `tasks/*.md` directly now, replacing every
+  read of `open-items/*.md` or the status note's hand-maintained `## Open` section. All
+  three were confirmed to work with zero dependency on the basic-memory plugin being
+  installed — run as bare bash+jq subprocesses against real project data, outside the
+  Claude Code hook/plugin pipeline entirely.
+- `save-session`'s new-item, touch-tracking and resolution steps now write/update the
+  Task note directly (`status: active`/`stale`/`done`/`abandoned`), rather than an
+  `open-items/` note plus a separately created, silently-drifting Task twin.
+- `SMW_VERSION` moved to 26.
+- Migrated this project's own backlog (and `oh-my-spec`'s — the only other project with
+  an `open-items/` folder found on this machine) by hand, once per project: `open-items/`
+  is now empty and deleted in both. The rendered-skill version bump alone does not
+  perform this migration for a project already enrolled before v26 — it is a separate,
+  explicit, per-project step, still pending on at least one other machine (the MacBook
+  Pro's own local BM stores for these two projects — tracked as a Basic Memory Task note,
+  not in this doc).
+
 ## Conservative rollback
 
 **Stage 1:** first revoke standing consent in each affected checkout while the setup-
@@ -259,10 +295,16 @@ firing; it does not touch the committed `basicMemory`/`outputStyle` keys in
 the ambient capture reflex) if the goal is a full rollback rather than just stopping the
 plugin's own hooks.
 
-**Stage 3:** the dual-tagged `Task`/`Decision` notes are additive and relation-linked, not
-a replacement — deleting them (or leaving them stale) has no effect on the `open-item`
-notes or `lib-open-items.sh`'s tracking, so this stage alone needs no rollback procedure
-beyond removing the notes if desired.
+**Stage 3:** the dual-tagged `Task`/`Decision` notes were additive and relation-linked,
+not a replacement — deleting them (or leaving them stale) had no effect on the
+`open-item` notes or `lib-open-items.sh`'s tracking. Superseded by Stage 4, below, which
+retired the bridge this described.
+
+**Stage 4:** the migration deleted the `open-items/` notes it merged, so recovering a
+specific one needs restoring it from a Basic Memory backup/export, not a code rollback.
+Reverting `SMW_VERSION` or the `save-session` template alone does not restore deleted
+`open-items/` notes or undo the Task-note merge — rollback of this stage is a BM content
+operation, not a tooling one.
 
 ## Version history
 
@@ -278,3 +320,10 @@ beyond removing the notes if desired.
   `7a94df1`) by the time v2 was first written, but the text still said "Not yet decided."
   Fixed in place rather than bumping to v3, since nothing about the doc's scope changed —
   only a stale claim.
+- **v3 (2026-12-03):** adds Stage 4 (OpenSpec change `unify-smw-tasks-schema`, archived
+  2026-12-03) — retires Stage 3's dual-tag bridge; Task notes (schema extended to
+  `version: 2` by setup-memory-workflow itself) become the sole backlog record, with a
+  `stale` status replacing the separate staleness index; `SMW_VERSION` moves to 26;
+  `open-items/` deleted in this project and `oh-my-spec` after a one-time per-project
+  migration. Conservative rollback section gets a Stage 4 entry and a superseded note on
+  Stage 3's. No Stage 1 or 2 content changed.
