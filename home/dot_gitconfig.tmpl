@@ -23,8 +23,12 @@
 
 [credential "https://dev.azure.com"]
 	username = {{ .azure_devops_username }}
+	helper =
+	helper = cache --timeout=2592000
 [credential "https://{{ .azure_devops_org }}.visualstudio.com"]
 	username = {{ .azure_devops_username }}
+	helper =
+	helper = cache --timeout=2592000
 {{- end }}
 
 {{ if has "dev" .tags -}}
