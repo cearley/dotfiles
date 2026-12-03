@@ -130,12 +130,12 @@ The system SHALL support automated authentication to Azure DevOps Services for m
 
 #### Scenario: Git credential helper for work repositories
 - **WHEN** git operations access dev.azure.com or *.visualstudio.com from ~/work/ directory
-- **THEN** work account credentials SHALL be retrieved from macOS Keychain
+- **THEN** work account credentials SHALL be retrieved from a `git-credential-cache` daemon with a 30-day timeout, not macOS Keychain
 - **AND** SHALL have been pre-populated from KeePassXC entry "Azure DevOps (Willdan)"
 
 #### Scenario: Git credential helper for personal repositories
 - **WHEN** git operations access dev.azure.com or *.visualstudio.com from ~/personal/azure/ directory
-- **THEN** personal account credentials SHALL be retrieved from macOS Keychain
+- **THEN** personal account credentials SHALL be retrieved from a `git-credential-cache` daemon with a 30-day timeout, not macOS Keychain
 - **AND** SHALL have been pre-populated from KeePassXC entry "Azure DevOps (CES)"
 
 #### Scenario: Directory-based credential routing
@@ -178,6 +178,15 @@ The system SHALL support automated authentication to Azure DevOps Services for m
 - **WHEN** either work or personal PAT changes
 - **THEN** only the corresponding authentication script SHALL re-execute
 - **AND** the other account SHALL remain unaffected
+
+#### Scenario: Cached credential expiry
+- **WHEN** 30 days pass without a git operation refreshing the cached Azure DevOps credential, or the `git-credential-cache--daemon` process exits (e.g. on reboot)
+- **THEN** the next git operation against dev.azure.com or *.visualstudio.com SHALL prompt for the PAT interactively
+- **AND** SHALL NOT fail with a Keychain interaction error regardless of the terminal session's Window Server binding
+
+#### Scenario: Terminal sessions without a Window Server session
+- **WHEN** a git operation against dev.azure.com or *.visualstudio.com runs from a terminal session not bound to the macOS Window Server/Aqua session (for example, SSH, or the Herdr app's terminals)
+- **THEN** credential retrieval SHALL succeed via the cache daemon without requiring any Keychain confirmation dialog
 
 ### Requirement: Azure DevOps PAT Scopes
 The Azure DevOps Personal Access Token SHALL have appropriate scopes for all required operations.
