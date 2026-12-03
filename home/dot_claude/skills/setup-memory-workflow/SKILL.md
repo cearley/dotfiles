@@ -53,6 +53,37 @@ Only explicit install/update/apply run positively owned legacy migrations within
 scope. Foreign/native hooks, ambiguous commands, unrelated siblings and ordering survive;
 never remove content merely because it mentions basic-memory. Targeted apply stays targeted.
 
+## Step 2a — Seed the project's Task schema extension
+
+The target project's BM store needs `schemas/Task.md` at the version
+`assets/task-schema.md.template` defines, independent of whether the basic-memory plugin
+or its `bm-claude-code-setup` skill has ever run against this project. There is no
+scriptable `bm` CLI write/create-note verb, so this is an explicit agent-driven step, not
+a `check-drift.sh` bash PIECE — the same mechanism `bm-claude-code-setup` itself uses for
+its own schema seeding (confirmed against its source: pure prose, no script or hook backs
+it anywhere):
+
+1. Read `assets/task-schema.md.template` (two directories up from this skill's directory,
+   then `assets/`).
+2. Check whether the target project's BM store already has a `schemas/Task.md` note —
+   `bm_read("schemas/Task.md", project=<project>)`, falling back to
+   `bm_search(filters={"type": "schema"}, project=<project>)` if the direct read 404s.
+3. Missing: write it with `bm_write(..., project=<project>, directory="schemas",
+   note_type="schema", overwrite=false)` — `content` is the template's body (everything
+   after its `---` frontmatter), `metadata` is its frontmatter as a nested dict, the same
+   convention `bm-claude-code-setup` uses for its own schema seeding.
+4. Present but at an older `version` than the template: `bm_edit` it up to the canonical
+   version, with a fresh checksum. SMW owns this schema and may advance its version; this
+   differs from the plugin's own forever-skip-if-it-exists rule, which only protects a
+   schema the plugin doesn't own from being clobbered by itself.
+5. Already at the canonical version: leave it untouched.
+
+`check-drift.sh check`/`install`/`update` additionally report this schema's on-disk state
+(`MISSING`/`DRIFT`/`UP-TO-DATE`) purely by reading `schemas/Task.md` directly and
+comparing its `version:` line — the same no-MCP-call read every other diagnostic in this
+skill uses. That report is read-only; performing steps 3–4 above is always this explicit
+step, never the bash check.
+
 ## Step 3 — Separate recording consent
 
 Display the resolved BM project and canonical physical repository root. Explain that
@@ -114,6 +145,13 @@ marker; `authorize <project> auto|once` verifies that marker and the current ver
 against the resolved checkout/project before authorizing a save. Bump `SMW_VERSION` in
 `scripts/executable_check-drift.sh` when changing rendered assets. Blind substitution also
 replaces placeholder literals inside self-checks; detect unrendered patterns instead.
+
+`assets/task-schema.md.template` is a third, differently-shaped canonical asset: it is
+seeded into each project's *Basic Memory store* (`schemas/Task.md`), never into the
+checkout's `.claude/` tree, carries no `__PROJECT__`/`__SMW_VERSION__` substitution (it is
+not project-identity-bearing content), and is applied by Step 2a's agent-prose rather than
+`lib-pieces.sh`'s `render()`/`apply_templated_file()`. Bump its own `version:` frontmatter
+field, not `SMW_VERSION`, when changing it.
 
 `check-drift.sh` orchestrates project resolution, pure piece inspection, explicit
 creation/repair, strict consent validation and ownership-scoped migration helpers.

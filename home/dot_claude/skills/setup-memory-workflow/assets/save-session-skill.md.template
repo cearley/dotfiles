@@ -88,51 +88,50 @@ normal capped entry as described below.
 
 Update the status using targeted `bm_edit(command="find_replace" or "replace_section")`
 with a fresh checksum, or create the confirmed-missing canonical status via `bm_write`.
-Preserve the existing Open list as the baseline; move only named items actually resolved
-this session, add new open work and changed environment facts, update “Last updated”.
-Keep bd/OpenSpec as task authority and spot-check still-active work. Do not regenerate
-Open from this session alone, resize or restructure the whole note.
+This note carries no hand-maintained Open section — "what's open" is a live read of
+`tasks/*.md`, not a bullet list to edit here. Update only its dated Status Summary entry
+and changed environment facts, and update "Last updated". Keep bd/OpenSpec as task
+authority for code-level work and spot-check still-active work. Do not resize or
+restructure the whole note.
 
-This is forward-only: items already in the Open section as freeform bullets are left
-exactly as they are; only a *new* Open item created this session uses the pointer shape
-below. For a new item: on confirmed-missing `open-items/` directory or schema note,
-create the `type: schema`/`entity: open-item` note (consult `bm_man(page="bm-schema(3)")`
-for exact Picoschema authoring syntax if uncertain — required fields `status` (accepts
-`open`/`stale`/`resolved`), `found_session`, `last_touched_session`, optional
-`severity`), then create the note with title `Open: <slug>` (not the filename alone —
-the pointer line below is a Basic Memory wikilink, which resolves by note title, not by
-filename or path) and directory `open-items`, via
-`bm_write(overwrite=false)` carrying that frontmatter and the
-item's `[category]` observation line as its body, then add one line to the status note's
-Open section: `- [<category>] <short title> — [[Open: <slug>]]`. Frontmatter shape:
+### New backlog item
+
+For a new backlog item found this session: on confirmed-missing `tasks/` directory or
+schema note, seed `schemas/Task.md` using the mechanism in `setup-memory-workflow`'s own
+`SKILL.md` (Step 2a). Create the note with title `Task: <slug>` and directory `tasks`,
+via `bm_write(overwrite=false)`, carrying frontmatter:
 
 ```
 ---
-type: open-item
-status: open
+type: task
+status: active
+description: <short description>
+category: problem
 found_session: 2026-11-17
 last_touched_session: 2026-11-17
 ---
 ```
 
-**Touch tracking**: if this session's work references, updates, or reaffirms an
-*existing* pointer-ized Open item (one with an `[[Open: <slug>]]` line already in the
-status note), fresh-read that item's note and update its `last_touched_session` field to
-today's dated entry via checksum-guarded `bm_edit`; this is the only time an existing
-`open-items/` note's frontmatter changes outside of resolution or maintenance. If the
-touched item instead currently appears in the `Stale Open Items Index — __PROJECT__` note
-(not in the status note's live Open section), it is being actively worked again: set its
-`status` back to `open`, update `last_touched_session` as above, move its pointer line
-back into the status note's Open section (`- [<category>] <short title> — [[Open:
-<slug>]]`), and remove its line from the index note, decrementing that rollup line's
-`<count>` (or removing the rollup line if it was the last item folded into it).
+`category` is SMW's own addition (`problem` or `fact`) and optional — set it only when
+the item fits one of those two kinds; `severity` is likewise optional, set only when
+applicable. A plain plugin- or `memory-tasks`-created Task note (no `category`/
+`found_session`/etc.) remains valid without any of these. No `open-items/` note and no
+status-note pointer line: the Task note itself — read directly off disk by
+`setup-memory-workflow`'s own hooks, and by the basic-memory plugin's native queries — is
+the whole of backlog tracking now.
 
-**Resolving a pointer-ized item**: when a named item with an `[[Open: <slug>]]` line is
-actually resolved this session, update its note's `status` to `resolved` (mirroring how a
-plain prose Open item already moves to Resolved) and remove its line from wherever it
-currently appears — the live Open section if it has its own pointer line, or the Stale
-Open Items Index note if it was already rolled up there (same removal operation,
-different target note).
+**Touch tracking**: if this session's work references, updates, or reaffirms an
+*existing* backlog Task note, fresh-read it and update its `last_touched_session` field
+to today's date via checksum-guarded `bm_edit`. If its `status` is currently `stale`, set
+it back to `active` in the same edit — a task being worked again is active again,
+regardless of how long it sat untouched.
+
+**Resolving a task**: when a named backlog Task note is actually resolved this session,
+update its `status` to `done` if the work was finished, or `abandoned` if it was
+deliberately dropped without completing — the distinction a single `resolved` state
+couldn't express — and set `completed` to today's date in the same edit. No pointer line
+or index note to remove: a `done`/`abandoned` task already stops matching the
+`status=="active"` queries that surface it.
 
 Write the new dated Status Summary entry as explicit short lines, not one flowing
 paragraph, capped at 5 physical lines: a date line, 1-3 short content lines or bullets,
@@ -152,8 +151,8 @@ Verify the receipt before continuing.
 
 Curate only from the current conversation and available current-session context — mining
 other transcripts needs separate recovery authorization (see Preflight). Include today's
-date, decisions/findings/changes and items resolved. Open items and next steps belong in
-status, not this log entry.
+date, decisions/findings/changes and items resolved. New or updated backlog items belong
+in Task notes (Step 1 above), not this log entry.
 
 Freshly `bm_read` the resolved log and use `bm_edit(command="append", content=...,
 expected_checksum=<fresh checksum>, project="__PROJECT__", output_format="json")`.

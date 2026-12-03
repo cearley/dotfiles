@@ -1,73 +1,62 @@
 # shellcheck shell=bash
 # lib-open-items.sh — sourced by session-reminder.sh after lib-status-note.sh.
-# Detects when the status note's Open section has grown past a live-item cap.
+# Detects when the open backlog (tasks/*.md with status active/blocked) has
+# grown past a live-item cap, and flags Task notes that have gone stale.
 #
 # Contract: no arguments, relies on $PROJECT/$HOME already set by the
 # caller, and on resolve_status_note_path() from lib-status-note.sh already
 # being sourced. Read-only, never errors — degrades to no-op on any missing
-# file or section. Add a CHANGELOG.md entry alongside any new or changed
+# file or directory. Add a CHANGELOG.md entry alongside any new or changed
 # function here.
 
-# Open-section live-item cap: past this many "- " bullets, the section is
-# growing unboundedly and stale items should be rolled into the index.
+# Open-backlog live-item cap: past this many active/blocked Task notes, the
+# backlog is growing unboundedly and stale items should be flagged.
 OPEN_LINE_CAP=15
 
-# Session-count staleness threshold: an open-item note whose
-# last_touched_session is this many (or more) status-note sessions in the
-# past is stale and should be rolled into the index.
+# Session-count staleness threshold: a Task note whose last_touched_session
+# is this many (or more) status-note sessions in the past is stale.
 STALE_SESSION_THRESHOLD=5
 
-# Open-section overflow signal: counts top-level bullets in the Open
-# section (same awk extraction as extract_open_excerpt()) and warns only
-# when that count exceeds OPEN_LINE_CAP. No-op if no status note, or no
-# Open section, resolves. Legacy bullets (no "[[Open: " pointer, predating
-# this feature) are counted separately from pointer bullets, because the
-# maintenance rollup can only ever roll up pointer-ized items — on a
-# project where legacy bullets dominate the overflow, the rollup can't
-# clear the warning, so the message must point at legacy conversion
-# instead of promising a rollup fix.
+# Open-backlog overflow signal: counts tasks/*.md notes with
+# status active or blocked and warns only when that count exceeds
+# OPEN_LINE_CAP. No-op if no tasks directory resolves.
 check_open_section_overflow() {
-    local note
-    note=$(resolve_status_note_path)
-    [ -n "$note" ] && [ -r "$note" ] || return 0
+    local tasks_dir
+    tasks_dir=$(resolve_tasks_dir)
+    [ -n "$tasks_dir" ] || return 0
 
-    local counts legacy pointer count
-    counts=$(awk '
-    /^## Open[[:space:]]*$/ { found=1; next }
-    found && /^##/ { exit }
-    found && /^- / { if ($0 ~ /\[\[Open: /) p++; else l++ }
-    END { print (l + 0) "\t" (p + 0) }
-  ' "$note" 2>/dev/null) || true
-    [ -n "$counts" ] || return 0
-
-    legacy=$(printf '%s' "$counts" | cut -f1)
-    pointer=$(printf '%s' "$counts" | cut -f2)
-    count=$((legacy + pointer))
+    local f status count=0
+    for f in "$tasks_dir"/*.md; do
+        [ -f "$f" ] || continue
+        status=$(sed -n 's/^status:[[:space:]]*//p' "$f" | head -n1 | tr -d "\"'[:space:]")
+        case "$status" in
+            active | blocked) count=$((count + 1)) ;;
+        esac
+    done
 
     if [ "$count" -gt "$OPEN_LINE_CAP" ] 2>/dev/null; then
-        if [ "$legacy" -ge "$pointer" ]; then
-            echo "[setup-memory-workflow] Open section has $count live items (cap $OPEN_LINE_CAP), mostly legacy bullets without an [[Open: ]] pointer — /save-session-maintenance's rollup can't touch those; use its on-request legacy-conversion path to pointer-ize them first."
-        else
-            echo "[setup-memory-workflow] Open section has $count live items (cap $OPEN_LINE_CAP) — run /save-session-maintenance to roll stale items into the index."
-        fi
+        echo "[setup-memory-workflow] Open backlog has $count active/blocked tasks (cap $OPEN_LINE_CAP) — run /save-session-maintenance to flag stale ones."
     fi
 }
 
-# Resolves the on-disk open-items directory for $PROJECT. Prints nothing if
-# it doesn't exist (no items have ever been created).
-resolve_open_items_dir() {
-    local dir="$HOME/.local/share/basic-memory/$PROJECT/open-items"
+# Resolves the on-disk tasks directory for $PROJECT. Prints nothing if it
+# doesn't exist (no Task notes have ever been created).
+resolve_tasks_dir() {
+    local dir="$HOME/.local/share/basic-memory/$PROJECT/tasks"
     [ -d "$dir" ] || return 0
     printf '%s\n' "$dir"
 }
 
-# Session-count staleness: for every open-items/*.md note with
-# "status: open", counts how many status-note sessions have passed since
-# its "last_touched_session" date and prints "<path>\t<count>" for every
-# note at or past STALE_SESSION_THRESHOLD. Prints nothing (and always
-# exits 0) if the open-items directory is missing/empty, the status note
-# is missing/unreadable, or its Status Summary section has no dated
-# entries.
+# Session-count staleness: for every tasks/*.md note with "status: active",
+# counts how many status-note sessions have passed since its
+# "last_touched_session" date and prints "<path>\t<count>" for every note at
+# or past STALE_SESSION_THRESHOLD. Prints nothing (and always exits 0) if
+# the tasks directory is missing/empty, the status note is missing/
+# unreadable, or its Status Summary section has no dated entries. The
+# caller (save-session-maintenance) sets a flagged note's own `status` to
+# `stale` in place — there is no separate rollup/index note to append to;
+# a `stale` Task simply stops matching the basic-memory plugin's hardcoded
+# `status=="active"` briefing query on its own.
 #
 # Session dates are collected from the status note's "## Status Summary"
 # section only (same bounded-section idiom as extract_open_excerpt()), in
@@ -81,7 +70,7 @@ resolve_open_items_dir() {
 # by a prior maintenance run.
 stale_open_items() {
     local items_dir note dates
-    items_dir=$(resolve_open_items_dir)
+    items_dir=$(resolve_tasks_dir)
     [ -n "$items_dir" ] || return 0
 
     note=$(resolve_status_note_path)
@@ -104,11 +93,11 @@ stale_open_items() {
     for f in "$items_dir"/*.md; do
         [ -f "$f" ] || continue
         # Basic Memory can re-serialize these as YAML-quoted strings
-        # (e.g. 'open', "2026-11-17") on a note that goes through a
+        # (e.g. 'active', "2026-11-17") on a note that goes through a
         # bm_write/bm_edit path that re-serializes metadata; strip quotes
         # along with whitespace or a quoted value never matches/sorts right.
         status=$(sed -n 's/^status:[[:space:]]*//p' "$f" | head -n1 | tr -d "\"'[:space:]")
-        [ "$status" = open ] || continue
+        [ "$status" = active ] || continue
         last_touched=$(sed -n 's/^last_touched_session:[[:space:]]*//p' "$f" | head -n1 | tr -d "\"'[:space:]")
         [ -n "$last_touched" ] || continue
 

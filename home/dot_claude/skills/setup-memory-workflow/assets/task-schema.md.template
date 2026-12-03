@@ -1,0 +1,81 @@
+---
+title: Task
+type: schema
+entity: Task
+version: 2
+schema:
+  description: string, what needs to be done
+  status?(enum, current state):
+  - active
+  - blocked
+  - stale
+  - done
+  - abandoned
+  category?(enum, kind of item): [problem, fact]
+  assigned_to?: string, who is working on this
+  steps?(array): string, ordered steps to complete
+  current_step?: integer, which step number we're on (1-indexed)
+  context?: string, key context needed to resume after memory loss
+  started?: string, when work began
+  completed?: string, when work finished
+  blockers?(array): string, what's preventing progress
+  parent_task?: Task, parent task if this is a subtask
+  found_session?: string, date (YYYY-MM-DD) the item was first identified
+  last_touched_session?: string, date (YYYY-MM-DD) of the most recent session that touched or reaffirmed this item
+  severity?: string, e.g. "low priority" -- omitted when not applicable
+  relates_to?: Note, e.g. the project's current-status note
+settings:
+  validation: warn
+---
+
+# Task
+
+A **Task** is work-in-progress tracked as a note, so it survives context
+compaction and shows up in the next session's brief. This extends the stock
+schema the `basic-memory` Claude Code plugin seeds and the framework-agnostic
+[`memory-tasks`](https://github.com/basicmachines-co/basic-memory/tree/main/skills/memory-tasks)
+skill defines, adding the fields `setup-memory-workflow` (SMW) needs for its
+own backlog tracking. This note is project-local — seeded once by
+`bm-claude-code-setup` or by SMW itself, never rewritten by any later plugin
+action (confirmed against upstream: "skip if a schema already exists" is the
+only rule that ever touches it) — so extending it here is safe from being
+clobbered by a plugin update.
+
+Tasks are found by the native plugin's SessionStart hook via structured
+recall (`bm_search(filters={"type": "task", "status": "active"})`), and
+independently — with no MCP call and no dependency on the plugin being
+installed — by `setup-memory-workflow`'s own `session-reminder.sh`, which
+reads these notes' frontmatter directly off disk.
+
+## Status
+
+`active`, `blocked`, `done`, and `abandoned` are the stock values. `stale` is
+SMW's addition: a task nobody has touched in a while. Because the plugin's
+hardcoded briefing query matches only `status=="active"`, flipping a task to
+`stale` is enough to make it disappear from the native brief on its own — no
+separate rollup/index note needed, unlike the old `open-items/` Stale Open
+Items Index.
+
+`done` vs `abandoned` replaces SMW's old single `resolved` state with the
+distinction it actually needed: finished vs deliberately dropped without
+completing.
+
+## Category
+
+`problem` or `fact`, carried over from SMW's retired `open-item` schema.
+Mirror it as an observation the same way `status` is mirrored:
+`- [category] problem`. Most Task notes won't set this (it's SMW-specific);
+leave it unset for ordinary work-in-progress tasks.
+
+## Frontmatter vs observations
+
+Put queryable fields (`status`, `category`, `current_step`) in frontmatter so
+`filters` can find them, and mirror them as observations (`- [status] active`,
+`- [category] problem`) so `bm_schema_validate()` sees them. `note_type="Task"`
+is stored as lowercase `task` in frontmatter, so search with
+`note_types=["task"]`. Validation is `warn` — advisory, never blocking.
+
+`found_session`, `last_touched_session`, and `severity` are optional in this
+schema so plain `memory-tasks`/plugin-created tasks (which won't set them)
+still validate cleanly — but `setup-memory-workflow`'s own skill instructions
+treat them as required for any Task note it creates itself.

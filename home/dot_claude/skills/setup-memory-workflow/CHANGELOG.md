@@ -4,6 +4,39 @@ Starts fresh at v8. Earlier versions (v1–v7) predate this file and are not bac
 reconstructing accurate detail for all of them isn't reliably possible, and fabricating
 detail would be worse than omitting it.
 
+## v26 (2026-12-03)
+Unifies the backlog with the Basic Memory Task schema the `basic-memory` Claude Code
+plugin already seeds, retiring `open-items/`'s own parallel `open-item` schema. OpenSpec
+change `unify-smw-tasks-schema`.
+
+New `assets/task-schema.md.template`: the version-2 extended Task schema (`stale` status,
+`category`, `found_session`, `last_touched_session`, `severity`, `relates_to`), seeded into
+each project's Basic Memory store (never into the checkout's `.claude/` tree, no
+`SMW_VERSION` substitution — bump its own `version:` field instead). `SKILL.md` gains a
+"Seed the Task schema" step. `executable_check-drift.sh` gains a read-only schema-status
+report line (`MISSING`/`DRIFT`/`UP-TO-DATE`).
+
+The backlog read path repoints from `open-items/` to `tasks/`: `lib-open-items.sh`'s
+`resolve_open_items_dir()` is now `resolve_tasks_dir()`, reading `status: active`/`blocked`
+from `tasks/*.md` instead of `status: open` from `open-items/*.md`. Staleness
+(`stale_open_items()`) now flips the Task note's own `status` to `stale` in place, instead
+of appending to a separate Stale Open Items Index note. `lib-status-note.sh`'s
+`extract_open_excerpt()` synthesizes its excerpt from `tasks/*.md` frontmatter instead of
+`awk`-scraping the status note's `## Open` section — the status note carries no
+hand-maintained Open section at all now; "what's open" is a live read of `tasks/*.md`.
+
+`save-session-skill.md.template`'s new-item, touch-tracking and resolution steps write
+`tasks/Task: <slug>.md` notes directly (no paired `open-items/` note, no status-note
+pointer line), and resolution sets `status` to `done` or `abandoned` instead of a single
+`resolved` state. `save-session-maintenance-skill.md.template`'s Stale Open Items Index
+rollup and on-request legacy-conversion path are removed — stale is now a direct status
+flip with no separate index note to maintain.
+
+`SMW_VERSION` moves to 26 to ship these template and script changes to existing v25
+installs via `check-drift.sh update`. This version does not migrate an existing project's
+already-created `open-items/`/`tasks/` twin pairs itself — that was done by hand, once per
+enrolled project (chezmoi, oh-my-spec), per the change's own migration tasks.
+
 ## v25 (2026-11-17)
 The status note's `## Open` section grew without bound: live evidence showed Open items,
 not Status Summary narrative, were the real bloat driver, so this version targets them
