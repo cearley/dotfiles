@@ -7,6 +7,10 @@
 
 [credential "https://dev.azure.com"]
 	username = {{ .azure_devops_username_personal }}
+	helper =
+	helper = cache --timeout=2592000
 [credential "https://{{ .azure_devops_org_personal }}.visualstudio.com"]
 	username = {{ .azure_devops_username_personal }}
+	helper =
+	helper = cache --timeout=2592000
 {{ end -}}
