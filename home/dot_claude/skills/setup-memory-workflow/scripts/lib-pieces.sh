@@ -31,6 +31,26 @@ piece_status() {
     else echo DRIFT; fi
 }
 
+# Task-schema extension status: compares the live `schemas/Task.md` note's
+# own `version:` frontmatter against the canonical template's, by reading
+# both directly off disk -- same no-MCP-call philosophy as every other
+# read-only diagnostic here. Never writes; the actual seed/update is Step
+# 2a's agent-prose, not this script (no scriptable `bm` CLI write/create-note
+# verb exists).
+task_schema_status() {
+    local note="$HOME/.local/share/basic-memory/$PROJECT/schemas/Task.md"
+    local canonical installed
+    canonical=$(sed -n 's/^version:[[:space:]]*//p' "$ASSETS_DIR/task-schema.md.template" | head -n1 | tr -d "\"'[:space:]")
+    [ -f "$note" ] || {
+        echo MISSING
+        return
+    }
+    installed=$(sed -n 's/^version:[[:space:]]*//p' "$note" | head -n1 | tr -d "\"'[:space:]")
+    if [ "$installed" = "$canonical" ]; then
+        echo UP-TO-DATE
+    else echo DRIFT; fi
+}
+
 apply_templated_file() {
     local installed="$1" template="$2" tmp
     mkdir -p "$(dirname "$installed")"

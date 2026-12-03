@@ -35,19 +35,33 @@ status_note_is_canonical() {
     [ "$1" = "$HOME/.local/share/basic-memory/$PROJECT/status/$PROJECT-current-status.md" ]
 }
 
-# Bounded, best-effort excerpt of the Open section — a cheap local read,
-# never an MCP call. Any missing/unreadable file or absent section means no excerpt.
+# Bounded, best-effort excerpt of the open backlog — a cheap local read,
+# never an MCP call. Loops tasks/*.md directly (same pattern
+# stale_open_items() in lib-open-items.sh already uses) and synthesizes one
+# line per active/blocked Task note from its description/status
+# frontmatter, instead of scraping the status note's own "## Open" section
+# — there is no such hand-maintained section to scrape any more. Any
+# missing tasks directory or empty result means no excerpt.
 extract_open_excerpt() {
-    local note
-    note=$(resolve_status_note_path)
-    [ -n "$note" ] && [ -r "$note" ] || return 0
+    local tasks_dir
+    tasks_dir=$(resolve_tasks_dir)
+    [ -n "$tasks_dir" ] || return 0
 
-    local lines
-    lines=$(awk '
-    /^## Open[[:space:]]*$/ { found=1; next }
-    found && /^##/ { exit }
-    found && NF { print }
-  ' "$note" 2>/dev/null) || true
+    local lines=""
+    local f status description
+    for f in "$tasks_dir"/*.md; do
+        [ -f "$f" ] || continue
+        status=$(sed -n 's/^status:[[:space:]]*//p' "$f" | head -n1 | tr -d "\"'[:space:]")
+        case "$status" in
+            active | blocked) ;;
+            *) continue ;;
+        esac
+        description=$(sed -n 's/^description:[[:space:]]*//p' "$f" | head -n1 | tr -d "\"'")
+        [ -n "$description" ] || description="(no description)"
+        lines="${lines}- [${status}] ${description}
+"
+    done
+    lines="${lines%$'\n'}"
     [ -n "$lines" ] || return 0
 
     local total_lines

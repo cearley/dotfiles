@@ -64,6 +64,7 @@ cmd_run() {
     done
     mcp_piece_handle "$mode"
     for i in "${!HOOK_PIECE_NAMES[@]}"; do hook_handle "$mode" "$i"; done
+    printf 'TASK-SCHEMA: %s (seed/update is an explicit Step 2a action, never performed by check/install/update)\n' "$(task_schema_status)"
     printf 'CONSENT: %s (install/update never grant recording)\n' "$(consent_status)"
 }
 
