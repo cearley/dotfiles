@@ -4,9 +4,9 @@
 `chezmoi` Basic Memory project's decision trail (starting at `BM 1.0 Review — Staged
 Handoff`) for the research and decisions behind each row.
 
-**Version:** v5. See [Version history](#version-history) below.
+**Version:** v6. See [Version history](#version-history) below.
 
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-03
 
 ## Sources compared
 
@@ -36,7 +36,7 @@ project running both side by side has access to it anyway, via the other system.
 
 | # | Feature | setup-memory-workflow | Basic Memory Claude Code plugin |
 |---|---|---|---|
-| 1 | Session-start content briefing | <span class="ok">✓</span> `session-reminder.sh`: a shell hook that prints a bounded excerpt of the status note's Open-items section at SessionStart, reading local files directly — no BM query involved | <span class="ok">✓</span> SessionStart hook queries Basic Memory for `type=task,status=active` and `type=decision,status=open` notes, plus up to 5 recent `session`/`coding_session` checkpoints (primary project plus any shared/team projects, capped at `MAX_SHARED = 6`); hardcoded query filters, capped at <10k chars total, fences graph content as data, fails open if BM is unreachable (`hook.py`) |
+| 1 | Session-start content briefing | <span class="ok">✓</span> `session-reminder.sh`: a shell hook that prints a bounded excerpt of active/blocked Task notes (`tasks/*.md`) at SessionStart, reading local files directly — no BM query involved. (Read the status note's hand-maintained Open-items section until `unify-smw-tasks-schema`, 2026-12-03, repointed it at Task notes — see row 15) | <span class="ok">✓</span> SessionStart hook queries Basic Memory for `type=task,status=active` and `type=decision,status=open` notes, plus up to 5 recent `session`/`coding_session` checkpoints (primary project plus any shared/team projects, capped at `MAX_SHARED = 6`); hardcoded query filters, capped at <10k chars total, fences graph content as data, fails open if BM is unreachable (`hook.py`) |
 | 2 | Compaction checkpoint write | <span class="no">✗</span> No compaction-time checkpoint mechanism of our own | <span class="ok">✓</span> PreCompact hook writes a `type: session` note (or `type: coding_session` when `basicMemory.sessionProfile: coding` is configured); no-ops if `primaryProject` isn't set, or if the transcript has no human turn. Writes extractive summaries only — DESIGN.md documents a planned "summarized" mode, not yet implemented in the hook code (`hook.py`) |
 | 3 | Unsaved-session detection | <span class="ok">✓</span> `crash-recovery-hook.sh` (SessionStart): compares the last-saved marker's session ID and turn count against the latest prior transcript; 5+ turns unsaved (`UNSAVED_TURN_THRESHOLD`) prints a catch-up instruction. Never rebuilds the transcript itself | <span class="no">✗</span> No equivalent — the PreCompact checkpoint (row 2) only covers sessions that actually reach compaction, not ones that end abruptly before that |
 | 4 | Ambient capture during normal work | <span class="no">✗</span> No ambient capture mechanism of our own | <span class="ok">✓</span> An opt-in output style: search-before-answering and inline `type:decision` capture reflexes, toggled as one coarse on/off switch |
@@ -50,7 +50,7 @@ project running both side by side has access to it anyway, via the other system.
 | 12 | BM runtime/dependency management | <span class="ok">✓</span> `basic-memory>=1,<2` installed via uv; the MCP server launches that same installed executable — no second, unpinned uvx environment | <span class="ok">✓</span> Hooks are thin `uv run --script` launchers pinned to `basic-memory>=1.0.0` plus `fastmcp==4.2.6`, independent of the installed `basic_memory-1.0.0` executable — which is why hook *logic* can lag behind the marketplace plugin copy. Confirmed lagging: `hook.py` still nudges `/basic-memory:bm-setup`, a skill upstream has since renamed to `/basic-memory:bm-claude-code-setup` |
 | 13 | Write-path safety | <span class="ok">✓</span> A PreToolUse hook denies direct Bash/Edit/Write calls into BM's notes store — a heuristic guard, not a sandbox | <span class="no">✗</span> No guard construct exists, but none is needed: both the PreCompact checkpoint and `outputStyle` ambient capture write via the plugin's own `bm_write` MCP tool call (`basic_memory.mcp.tools.bm_write`), not raw Bash/Edit/Write — so the guard's target doesn't apply here |
 | 14 | State ownership | <span class="ok">✓</span> `.basic-memory-workflow.json` (repo-local consent record), `.claude/basic-memory-project.txt` (identity override), `.claude/.last-saved-session` (save-evaluation marker), the rendered `save-session`/`save-session-maintenance` skills, and the hook/`.mcp.json` entries that wire them up; actual content lives in BM projects | <span class="ok">✓</span> Explicitly stateless: "configuration lives in `.claude/settings.json`, content lives in your Basic Memory projects" |
-| 15 | Typed task/decision knowledge representation | <span class="no">✗</span> No typed representation — backlog lives as `[problem]`/`[decision]`/`[fact]`-tagged observations inside one running status note, staleness tracked by `lib-open-items.sh`. (On this one project, each active backlog item is also manually dual-tagged into a separate `Task`/`Decision` note using the plugin's own schema, purely to feed the plugin's briefing query — a project-local bridge, not a setup-memory-workflow feature) | <span class="ok">✓</span> Native schema notes (`type:task`/`type:decision` with a `status` field), queried directly by the SessionStart briefing and `bm-orient`. No relation-linking convention of its own — any dual-tag relation is a project-local convention, not a plugin feature |
+| 15 | Typed task/decision knowledge representation | <span class="partial">⚠</span> As of `unify-smw-tasks-schema` (2026-12-03), Task notes (`schemas/Task.md`, extended by setup-memory-workflow itself to `version: 2` — adds a `stale` status plus optional `category`/`found_session`/`last_touched_session`/`severity`/`relates_to`) are the sole backlog record for every `save-session`-created item; no more dual-tag bridge, no more `open-items/` notes. Task-only: no typed Decision representation of its own — `[decision]`-tagged content remains plain prose inside the status note | <span class="ok">✓</span> Native schema notes (`type:task`/`type:decision` with a `status` field), queried directly by the SessionStart briefing and `bm-orient`. setup-memory-workflow's Task notes satisfy this query directly now, since both sides extend the same plugin-seeded schema — no project-local bridge needed. No relation-linking convention of its own |
 | 16 | Multi-harness support | <span class="no">✗</span> Claude Code only | <span class="ok">✓</span> The same `bm hook` verbs serve Claude Code, Codex, and Pi (`hook.py`'s `PROFILES`) |
 
 ## Install, rollback & testing
@@ -70,9 +70,11 @@ or local scope, then restart Claude Code; there's no consent step to run, becaus
 exists.
 
 **Rollback.** setup-memory-workflow: documented per piece — revoke consent, restore
-from backup, and re-inspect for the install/consent/drift machinery; the dual-tagged
-Task/Decision notes are additive, so removing them needs no rollback procedure at all.
-The plugin: disable it (`/plugin uninstall` or removing the `enabledPlugins` entry),
+from backup, and re-inspect for the install/consent/drift machinery. Since
+`unify-smw-tasks-schema` (2026-12-03), Task notes are the sole backlog record rather
+than an additive dual-tag copy; recovering a note the migration deleted needs restoring
+it from a Basic Memory backup/export, not a code rollback. The plugin: disable it
+(`/plugin uninstall` or removing the `enabledPlugins` entry),
 then separately revert the committed `basicMemory`/`outputStyle` keys for a full
 rollback; not documented in `architecture.md` itself.
 
@@ -89,13 +91,14 @@ described in that doc.
 Five rows are setup-memory-workflow-only, where the plugin has no equivalent at all,
 or doesn't need one: 3 (unsaved-session detection), 8 (MCP registration/scope
 inspection), 9 (consent gating), 11 (versioning & drift detection), and 13 (write-path
-safety — see that row for why the plugin needs no guard of its own). Six rows are
+safety — see that row for why the plugin needs no guard of its own). Five rows are
 plugin-only, where setup-memory-workflow has nothing of its own: 2 (compaction
 checkpoints), 4 (ambient capture), 6 (team/shared-project model), 10 (lifecycle-event
-capture), 15 (typed task/decision notes — see that row's footnote on the project-local
-dual-tag bridge), and 16 (multi-harness support). The remaining five — 1, 5, 7, 12, 14
-— are head-to-head: both systems solve the same problem, independently and
-differently.
+capture), and 16 (multi-harness support). The remaining six — 1, 5, 7, 12, 14, 15 —
+are head-to-head: both systems solve the same problem, independently and differently.
+Row 15 moved into this group 2026-12-03, once `unify-smw-tasks-schema` retired the
+project-local dual-tag bridge that had been standing in for a setup-memory-workflow
+feature of its own.
 
 Row 9 is worth calling out on its own: setup-memory-workflow's consent gate is real
 and complete, but it has no reach into the plugin at all — the plugin's compaction
@@ -103,10 +106,9 @@ checkpoint (row 2), ambient capture (row 4), and lifecycle-event logging (row 10
 by default) all bypass it whenever both systems are co-installed on the same project,
 as they are on this one.
 
-No row currently needs the <span class="partial">⚠</span> partially-supported state —
-every feature resolved cleanly to one system, the other, or both, once misattribution
-was corrected. The support key keeps that state defined for whichever row needs it
-next.
+Row 15 is the one row currently in the <span class="partial">⚠</span>
+partially-supported state: setup-memory-workflow covers Task but not Decision. Every
+other row resolved cleanly to one system, the other, or both.
 
 ## Regenerating the PDF
 
@@ -171,3 +173,8 @@ font-dependent emoji art.
   Dropped an unverifiable "135 commits behind" claim in favor of a directly-sourced
   lag example. Matrix is now 16 rows; no row currently needs the ⚠ partial-support
   state once misattribution was fixed.
+- **v6 (2026-12-03):** `unify-smw-tasks-schema` retired the Stage 3 project-local
+  dual-tag bridge — updated rows 1 and 15. Row 15 flips from plugin-only to
+  head-to-head and is now the matrix's one ⚠ partial-support row (setup-memory-workflow
+  covers Task but not Decision). Updated the rollback section and "Reading the matrix"
+  counts accordingly. No upstream (plugin-side) research re-run.
