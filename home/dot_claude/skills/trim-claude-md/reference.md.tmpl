@@ -1,0 +1,89 @@
+{{- if has "ai" .tags -}}
+# trim-claude-md reference
+
+Supporting detail for the `trim-claude-md` skill: the full destination-category table, the categorization-table example format, recurring patterns from prior runs, and the authoring-rule boilerplate. `SKILL.md` points here when a step needs one of these; read the relevant section on demand rather than all of this up front.
+
+---
+
+## Destination categories
+
+These are the canonical buckets per the official docs. Every section of a CLAUDE.md belongs in exactly one:
+
+| Category | Destination | Loaded? | When to use | Anthropic docs |
+|---|---|---|---|---|
+| **Hard rules** | `CLAUDE.md` (rules section) | Every session | Forbidden vocab, voice rules, US English, "always do X" | [Memory docs](https://code.claude.com/docs/en/memory) |
+| **Invariants** | `CLAUDE.md` (invariants section, terse) | Every session | Source-of-truth boundaries, protected columns, key file paths | [Memory docs](https://code.claude.com/docs/en/memory) |
+| **Top commands** | `CLAUDE.md` (commands section, 5-10 max) | Every session | Daily commands operators run | [Memory docs](https://code.claude.com/docs/en/memory) |
+| **Pointers** | `CLAUDE.md` (one-liner per area) | Every session | "Deeper context for X lives in Y" | [Memory docs](https://code.claude.com/docs/en/memory) |
+| **Path-specific guidance** | `.claude/rules/<topic>.md` with `paths:` frontmatter | Only when Claude touches matching files | Per-area conventions, schema details, file-specific rules | [Memory docs](https://code.claude.com/docs/en/memory) ("modular rules with `.claude/rules/`" section — behavior has had version-specific bugs, confirm it actually loads on this install) |
+| **Multi-step procedures** | New skill or existing skill | On invocation only | Setup runbooks, repeatable workflows | [Skills docs](https://code.claude.com/docs/en/skills) |
+| **Hard enforcement** ("must run before X") | Hook in `settings.json` | Lifecycle event, non-negotiable | Pre-commit, pre-push, formatters | [Hooks docs](https://code.claude.com/docs/en/hooks) |
+| **One-time setup** | `docs/setup-<topic>.md` | Not auto-loaded | GCP service account, n8n credentials, env var setup | — (plain project convention, not an Anthropic-specific mechanism) |
+| **State snapshots / history** | `plans/` or commit messages | Not loaded | "As of YYYY-MM-DD", "Pipeline harness shipped", current row counts | — (plain project convention) |
+| **Operational learnings Claude discovers** | Auto memory | Per-session, on demand | Claude writes these itself | [Memory docs](https://code.claude.com/docs/en/memory) (auto memory section) |
+
+---
+
+## Categorization table example
+
+```
+Section: "Verified corrections / forbidden claims"
+  Lines: 145-178
+  Category: Hard rules
+  Action: KEEP in CLAUDE.md (no change)
+  Reasoning: Direct rules Claude must follow
+
+Section: "Current state (2026-05-20)"
+  Lines: 21-32
+  Category: State snapshot
+  Action: CUT
+  Reasoning: Anti-pattern — dated snapshot, will be wrong in 90 days
+
+Section: "Substack publication state"
+  Lines: 234-289
+  Category: Multi-paragraph runbook
+  Action: MOVE to .claude/rules/substack.md (paths: substack/**/*, tools/push-to-substack.cjs)
+  Reasoning: Only relevant when working on Substack tooling
+```
+
+---
+
+## Heuristics from prior runs
+
+These patterns recur across projects. Skim before categorizing:
+
+- **"Current state" sections** — always CUT. They're stale within 90 days and the git log + plans/ cover the actual history.
+- **"Daily commands" lists with 30+ entries** — keep the TOP 10. Move the rest to a `docs/commands-reference.md` or a `/commands` skill.
+- **Token contract / schema descriptions** — these duplicate JSON files. CUT and point to the JSON file. The schema IS the truth, not the prose description.
+- **Pillar/template-specific rules** — `.claude/rules/<area>.md` with `paths:` frontmatter is exactly right.
+- **Setup runbooks (one-time)** — `docs/setup-<name>.md`. Operators do this once per env, not every session.
+- **n8n workflow node descriptions** — usually belong in a `.claude/rules/workflow.md` with `paths: workflows/*.json`. Only load when Claude actually touches the workflow JSON.
+- **Voice / vocab rules** — keep in CLAUDE.md. These ARE the kind of thing every session needs.
+- **Brand portability sections** — usually move to `docs/multi-brand-replication.md` since they only matter during cloning.
+
+When patterns emerge, edit the source — in this dotfiles repo that's `{{ .chezmoi.sourceDir -}}/dot_claude/skills/trim-claude-md/reference.md.tmpl` and `SKILL.md.tmpl` — then redeploy with `chezmoi apply`. If this skill was installed some other way, edit wherever its source actually lives and redeploy through whatever mechanism manages it there.
+
+---
+
+## Authoring rule boilerplate
+
+The trimmed CLAUDE.md should end with a short authoring rule so the file stays lean. Append this when writing the trimmed content in Step 4:
+
+```markdown
+## When adding to this CLAUDE.md
+
+Before adding any new section, classify it:
+
+| Type | Goes to |
+|---|---|
+| Hard rule Claude must follow | This file |
+| Invariant about the system | This file, one line |
+| Multi-step procedure | A skill |
+| Path-specific guidance | `.claude/rules/<topic>.md` with `paths:` frontmatter |
+| State / history / "as of date" | Commit message OR plans/ |
+| One-time setup | `docs/setup-<topic>.md` |
+| Hard enforcement | Hook in `settings.json` |
+
+Target stays under 200 lines. Run `/trim-claude-md` quarterly or whenever the Claude Code "large CLAUDE.md" warning fires.
+```
+{{ end -}}
