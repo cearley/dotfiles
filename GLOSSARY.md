@@ -37,6 +37,43 @@ files. SOPS+age-encrypted repo files are the second tier, reserved for secrets
 that exist solely to render chezmoi-managed files.
 Canonical: `openspec/specs/secret-management/spec.md`, `openspec/specs/sops-age-encryption/spec.md`
 
+## managed (file vs. key)
+Two distinct senses, both load-bearing in `chezmoi-tooling-guard`. A **managed file**
+is one `chezmoi managed` lists — it has a source under the chezmoi source tree and a
+deployed copy; editing the deployed copy directly gets silently overwritten on the
+next `chezmoi apply`. A **managed key** is narrower: one of the specific baseline keys
+inside a profile's `settings.json` (`skillOverrides`, `hooks`, `enabledPlugins`,
+`extraKnownMarketplaces`, `permissions`, `_chezmoiManaged`) that the profile's
+`.claude-settings.json` controls — not every key in a managed settings.json file is a
+managed key; runtime-only keys (e.g. a plugin's self-saved MCP tool cache) are not.
+Conflating the two is exactly the bug class this plugin exists to prevent: a Write to
+a managed file is always denied regardless of which keys change, but an Edit is only
+denied when a managed *key* is touched.
+Canonical: `home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard/hooks/managed-path.ts`
+
+## ask
+Two unrelated mechanisms share this word. `permissions.ask` in a Claude Code
+`settings.json` is harness-enforced: the engine itself prompts before running a
+matching tool call, independent of any agent's judgment. The global Git Workflow
+policy's "push requires confirmation" is a **behavioral convention** written for an
+agent to follow — it has no harness enforcement of its own; `Bash(git push *)` in
+`permissions.ask` is what actually makes it stick for Bash-invoked pushes, but a
+non-Bash path to pushing (e.g. an MCP git tool) would bypass the harness mechanism
+and rely on the agent reading and following the convention. Don't assume one implies
+the other is configured.
+Canonical: `home/dot_claude/rules/global-preferences.md.tmpl`, profile `.claude-settings.json` `permissions.ask` lists
+
+## baseline
+Two opposite-direction senses. A **settings baseline** (`claude-override-audit`'s
+usage, and `chezmoi-tooling-guard`'s "managed baseline keys") is authoritative: the
+profile's `.claude-settings.json` is the source of truth a live `settings.json` is
+checked or guarded against drifting from. A **lint suppression baseline**
+(`eslint-suppressions.json`, same idea as `tests/lint-shell-exclude.txt`) is the
+opposite: a list of *known, currently-tolerated* violations, which should only ever
+shrink — new code is never added to it. The first says "this is correct, don't
+drift"; the second says "this is wrong, but pre-existing, don't let it grow."
+Canonical: `openspec/specs/claude-override-audit/spec.md`, `home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard/eslint-suppressions.json`
+
 ## chezmoi-expert (skill)
 The Claude Code skill at `.claude/skills/chezmoi-expert/`. Despite the name, it is
 **not** a general chezmoi reference — in this repo it covers only what's specific
