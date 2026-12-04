@@ -1,7 +1,22 @@
 {
+  "hooks/bash-write-detection.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "hooks/managed-path.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "hooks/register.ts": {
     "complexity": {
-      "count": 5
+      "count": 1
+    }
+  },
+  "hooks/shell-scan.ts": {
+    "complexity": {
+      "count": 2
     }
   }
 }
