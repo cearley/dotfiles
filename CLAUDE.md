@@ -31,10 +31,11 @@ Catalog and usage examples moved to `home/.chezmoitemplates/CLAUDE.md` (loads au
 4. **Script ordering** - Machine-specific Brewfile (position 28) must always be last in the package management group (20-29)
 5. **`trusted` list invariant** - `packages.yaml` has a `packages.darwin.trusted` list used by script 23 to emit `trusted: true` in the Brewfile for third-party taps and formulae. **Every third-party tap or formula added to any category must also appear in `trusted:`**, or it will install without the trust flag. The lists must be kept in sync manually — there is no automatic check.
 
-## Non-Interactive Limitations
+## Non-Interactive Operation
 - `chezmoi diff` fails without a TTY (KeePassXC requires interactive prompt); use `chezmoi status` or `chezmoi managed` instead
 - `chezmoi apply --exclude=templates` also skips `.tmpl` scripts — don't use this flag when scripts need to run
 - shellcheck false positives on `.tmpl` files are expected (Go template syntax misread as shell errors; safely ignored)
+- `cp`, `mv`, `rm`, `scp`, `ssh`, `apt-get` and `brew` may prompt or hang waiting on confirmation; always use their non-interactive forms (`cp -f`, `rm -rf`, `ssh -o BatchMode=yes`, `apt-get -y`, `HOMEBREW_NO_AUTO_UPDATE=1 brew ...`) instead of the bare command
 
 ## Claude Code Automations
 
