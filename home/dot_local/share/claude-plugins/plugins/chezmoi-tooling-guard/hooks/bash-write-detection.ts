@@ -7,8 +7,11 @@ import { hasUnclosedSubshellOrBacktick, hasUnquotedPipe, leadingVerb, segmentBou
 // and silently falls through to allow -- fail-open, the opposite of this
 // guard's purpose. Found via the $(...)/backtick tests added alongside
 // `hasUnclosedSubshellOrBacktick`.
-export const CANDIDATE_PATTERN = /(?:~|\/[^\s;&|'"`()]*?)\/?\.claude[\w-]*\/[^\s;&|'"`()]*/g;
-const CANDIDATE_PATTERN_TEST = /(?:~|\/[^\s;&|'"`()]*?)\/?\.claude[\w-]*\/[^\s;&|'"`()]*/;
+const CANDIDATE_PATTERN = /(?:~|\/[^\s;&|'"`()]*?)\/?\.claude[\w-]*\/[^\s;&|'"`()]*/g;
+// Non-global copy for a single .test() call -- a global regex's mutable lastIndex
+// would corrupt reuse across calls, so this can't just be CANDIDATE_PATTERN itself.
+// Derived from .source (not hand-retyped) so the two can never drift out of sync.
+const CANDIDATE_PATTERN_TEST = new RegExp(CANDIDATE_PATTERN.source);
 
 const READ_VERBS = new Set(['cat', 'grep', 'rg', 'ls', 'head', 'tail', 'diff', 'stat', 'wc', 'file']);
 const EXEC_SCRIPT_VERBS = new Set(['bash', 'sh', 'zsh', 'source', '.']);
@@ -23,7 +26,7 @@ const UNSAFE_FIND_FLAGS = /(^|\s)-(?:delete|exec|execdir|ok|okdir|fprint|fprintf
 // True only for a provably-safe read or script-execution use of the candidate at
 // `matchStart`. Everything else -- including an unrecognized verb -- returns
 // false and keeps today's deny: fail closed, not fail open.
-export function isSafeReadOrExec(command: string, bounds: number[], matchStart: number): boolean {
+function isSafeReadOrExec(command: string, bounds: number[], matchStart: number): boolean {
   let segStart = 0;
   for (const b of bounds) {
     if (b <= matchStart) segStart = b;
@@ -56,7 +59,7 @@ export function isSafeReadOrExec(command: string, bounds: number[], matchStart: 
 // Spans of every `-c`/`-e` quoted-code argument whose OWN leading verb is an
 // interpreter -- never `sed -e`, `grep -e`, etc. Each span carries its own
 // write-indicator verdict, judged on that string's content alone.
-export function inlineCodeSpans(command: string, bounds: number[]): { start: number; end: number; hasWriteIndicator: boolean }[] {
+function inlineCodeSpans(command: string, bounds: number[]): { start: number; end: number; hasWriteIndicator: boolean }[] {
   const spans: { start: number; end: number; hasWriteIndicator: boolean }[] = [];
   for (const m of command.matchAll(INLINE_CODE_ARG)) {
     const flagStart = m.index ?? 0;
@@ -80,7 +83,7 @@ export function inlineCodeSpans(command: string, bounds: number[]): { start: num
 // stdout isn't piped onward to something that would actually run the body
 // (`cat <<EOF | bash`). A redirect target named after `<<` (`cat <<EOF >
 // <managed>`) blocks stripping exactly like one named before it already did.
-export function stripSafeHeredocBodies(command: string): string {
+function stripSafeHeredocBodies(command: string): string {
   const heredocRe = /<<-?\s*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2(?=\s|$)/g;
   return command.replace(heredocRe, (full, _q, _delim, body, matchOffset: number) => {
     const opIdx = matchOffset + full.indexOf('<<');
@@ -100,4 +103,26 @@ export function stripSafeHeredocBodies(command: string): string {
     if (hasUnquotedPipe(afterOperator)) return full; // consumer's stdout piped onward -- can't vouch for the downstream command
     return full.replace(body, '<<heredoc-data-stripped>>');
   });
+}
+
+// The whole "does this Bash command write somewhere it shouldn't" decision in
+// one call: strips safe heredoc bodies, finds every `.claude*`-looking path
+// candidate, and keeps only the ones not provably safe to leave alone (an
+// inline interpreter span with a write indicator, or a bare use that isn't a
+// recognized read/exec verb). Candidates starting with `~` are expanded
+// against `home`. Callers never need the heredoc/segment/inline-span/verb
+// machinery this hides -- only the final candidate paths.
+export function findUnsafeCandidatePaths(command: string, home: string): string[] {
+  const scanned = stripSafeHeredocBodies(command);
+  const bounds = segmentBoundaries(scanned);
+  const inlineSpans = inlineCodeSpans(scanned, bounds);
+  const candidates: string[] = [];
+  for (const m of scanned.matchAll(CANDIDATE_PATTERN)) {
+    const idx = m.index ?? 0;
+    const span = inlineSpans.find((s) => idx >= s.start && idx < s.end);
+    const safe = span ? !span.hasWriteIndicator : isSafeReadOrExec(scanned, bounds, idx);
+    if (safe) continue;
+    candidates.push(m[0].startsWith('~') ? home + m[0].slice(1) : m[0]);
+  }
+  return candidates;
 }

@@ -1,10 +1,11 @@
 import type { Register } from 'claude-code';
-import { CANDIDATE_PATTERN, inlineCodeSpans, isSafeReadOrExec, stripSafeHeredocBodies } from './bash-write-detection';
+import { findUnsafeCandidatePaths } from './bash-write-detection';
 import { chezmoiSourceRoot, homeDir } from './env';
 import { checkManagedPath, type Verdict } from './managed-path';
-import { segmentBoundaries } from './shell-scan';
 
 const ADD_PATTERN = /(^|[\s;&|])chezmoi\s+(\S+\s+)?(add|re-add)\s+[^;&|]*\.claude[\w-]*\/settings\.json/;
+
+const EVAL_FAILURE: Verdict = { decision: 'ask', reason: 'chezmoi-tooling-guard failed to evaluate this call -- review manually.' };
 
 export const register: Register = (on) => {
   on('tool.check', { tool: ['Edit', 'Write'] }, async ($, e, next) => {
@@ -14,7 +15,7 @@ export const register: Register = (on) => {
     const sourceRoot = await chezmoiSourceRoot($);
     const verdict = await checkManagedPath($, input.file_path, e.tool as 'Edit' | 'Write', { home, sourceRoot }, input);
     return verdict ?? next(e);
-  }).catch(() => ({ decision: 'ask' as const, reason: 'chezmoi-tooling-guard failed to evaluate this call -- review manually.' }));
+  }).catch(() => EVAL_FAILURE);
 
   on('tool.check', { tool: 'Bash' }, async ($, e, next) => {
     const input = e.input as { command?: string };
@@ -31,17 +32,7 @@ export const register: Register = (on) => {
 
     const home = await homeDir($);
     const expanded = command.replaceAll('$HOME', home).replaceAll('${HOME}', home);
-    const scanned = stripSafeHeredocBodies(expanded);
-    const bounds = segmentBoundaries(scanned);
-    const inlineSpans = inlineCodeSpans(scanned, bounds);
-    const candidates: string[] = [];
-    for (const m of scanned.matchAll(CANDIDATE_PATTERN)) {
-      const idx = m.index ?? 0;
-      const span = inlineSpans.find((s) => idx >= s.start && idx < s.end);
-      const safe = span ? !span.hasWriteIndicator : isSafeReadOrExec(scanned, bounds, idx);
-      if (safe) continue;
-      candidates.push(m[0].startsWith('~') ? home + m[0].slice(1) : m[0]);
-    }
+    const candidates = findUnsafeCandidatePaths(expanded, home);
     if (candidates.length === 0) return next(e);
 
     const sourceRoot = await chezmoiSourceRoot($);
@@ -53,5 +44,5 @@ export const register: Register = (on) => {
       askVerdict ??= verdict;
     }
     return askVerdict ?? next(e);
-  }).catch(() => ({ decision: 'ask' as const, reason: 'chezmoi-tooling-guard failed to evaluate this call -- review manually.' }));
+  }).catch(() => EVAL_FAILURE);
 };
