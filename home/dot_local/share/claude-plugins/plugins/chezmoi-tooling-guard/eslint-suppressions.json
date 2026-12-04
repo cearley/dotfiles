@@ -1,0 +1,7 @@
+{
+  "hooks/register.ts": {
+    "complexity": {
+      "count": 5
+    }
+  }
+}
