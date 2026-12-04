@@ -5,7 +5,7 @@ description: Checklist for wrapping up a chezmoi dotfiles work session — quali
 
 # Session Completion
 
-**When ending a work session**, complete these steps. Committing and pushing each still require explicit user confirmation per the global Git Workflow gates — this checklist does not override that.
+**When ending a work session**, complete these steps. Pushing still requires explicit user confirmation per the global Git Workflow gate — this checklist does not override that. Committing locally needs no separate confirmation.
 
 1. **Run quality gates** (if code changed) - `just check` (shell lint + tests), plus any builds
 2. **Offer to push to remote** (only after the user confirms):
