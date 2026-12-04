@@ -1,16 +1,23 @@
 import type { EngineInterface } from 'claude-code';
 import { dirname, inScope, realPathOf } from './env';
 
+// Chezmoi-managed-file/key verdict: given a path env.ts has already confirmed
+// is in scope, decide whether an Edit/Write should be denied or asked about
+// because it targets a file chezmoi manages, or a managed baseline key inside
+// one. See the glossary's "managed (file vs. key)" entry for why the two are
+// judged differently: a Write to a managed file is always denied; an Edit is
+// denied only when a managed key is touched.
+
 const MANAGED_KEYS = ['skillOverrides', 'hooks', 'enabledPlugins', 'extraKnownMarketplaces', 'permissions', '_chezmoiManaged'];
 
 function stripWs(s: string): string {
   return s.replace(/\s+/g, '');
 }
 
-// Whether old_string/new_string touches a chezmoi-managed baseline key -- by
-// naming it directly, or via a nested value without the key name itself
-// (e.g. one permissions.allow entry) -- compared whitespace-stripped, since
-// old_string rarely matches JSON.stringify's own formatting.
+// Whether old_string/new_string touches a managed key -- by naming it
+// directly, or via a nested value without the key name itself (e.g. one
+// permissions.allow entry) -- compared whitespace-stripped, since old_string
+// rarely matches JSON.stringify's own formatting.
 async function managedKeyTouched($: EngineInterface, oldString: string, newString: string, path: string): Promise<boolean> {
   const haystack = `${oldString}\n${newString}`;
   if (MANAGED_KEYS.some((key) => haystack.includes(`"${key}"`))) return true;
