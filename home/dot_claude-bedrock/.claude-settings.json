@@ -31,10 +31,34 @@
     "allow": [
       "mcp__basic-memory__bm_search",
       "mcp__basic-memory__bm_project",
-      "mcp__basic-memory__bm_read"
+      "mcp__basic-memory__bm_read",
+      "mcp__basic-memory__bm_list",
+      "mcp__basic-memory__bm_find",
+      "mcp__basic-memory__bm_context",
+      "mcp__basic-memory__bm_man",
+      "Bash(az --version)",
+      "Bash(az account *)",
+      "Bash(az ad *)",
+      "Bash(az boards *)",
+      "Bash(az devops *)",
+      "Bash(az pipelines *)",
+      "Bash(az repos show *)",
+      "Bash(az rest *)",
+      "Bash(az role *)",
+      "Bash(az storage account show *)",
+      "Bash(az storage blob list *)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch *)",
+      "Bash(git fetch *)",
+      "Bash(git blame *)",
+      "Bash(git add *)",
+      "Bash(git stash list)",
+      "Bash(git rev-parse *)"
     ],
     "ask": [
-      "Bash(git commit *)",
       "Bash(git push *)"
     ]
   },
