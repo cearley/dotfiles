@@ -27,9 +27,7 @@ function envMocks(on: any, managed: Record<string, string>) {
 
 function fsMocks(on: any, files: Record<string, string> = {}) {
   on('fs.stat', (_: unknown, e: { path: string }) => ({ value: { kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false, realPath: e.path } }));
-  on('fs.read', (_: unknown, e: { path: string }) =>
-    e.path in files ? { value: files[e.path] } : Promise.reject(new Error('not found')),
-  );
+  on('fs.read', (_: unknown, e: { path: string }) => (e.path in files ? { value: files[e.path] } : Promise.reject(new Error('not found'))));
 }
 
 test('Write to a managed non-settings file is denied', async ($, on) => {
@@ -149,5 +147,377 @@ test('Bash: a read-only chezmoi command near managed settings.json still denies 
   // Write tier's blanket deny, same as the bash hook this replaces (a known,
   // documented simplification there too: any Bash mutation shape near a
   // managed settings.json denies outright, read intent or not).
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: read-only execution of a managed script is allowed', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `bash ${target} authorize X auto` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: grep of a managed path is allowed', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `grep -n foo ${target}` } });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: ls of a managed path is allowed', async ($, on) => {
+  const target = `${HOME}/.claude/skills`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `ls ${target}` } });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: cat of a managed path is allowed', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `cat ${target}` } });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a heredoc only mentioning a managed path, consumed by cat, is allowed', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `cat <<'EOF'\nSee ${target} for details\nEOF` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a heredoc only mentioning a managed path, consumed by hc send, is allowed', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `hc send t32 <<'EOF'\nSee ${target}\nEOF` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a python3 -c string that only contains a managed path as data is allowed', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `python3 -c "print('${target}')"` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: cp onto a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `cp /tmp/in.md ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: rm of a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `rm ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: ln onto a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `ln -sf /tmp/in.md ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: tee onto a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `echo x | tee ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: sed -i on a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `sed -i '' 's/a/b/' ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: echo > onto a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `echo x > ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: echo >> onto a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `echo x >> ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: chmod on a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `chmod 644 ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: touch on a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `touch ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: bash -c "echo x > managed" is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `bash -c "echo x > ${target}"` },
+  });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: a heredoc fed to bash containing a cp onto a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `bash <<'EOF'\ncp /tmp/in.md ${target}\nEOF` },
+  });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: an unrecognized verb near a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `some-unknown-tool ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: cat redirected onto a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `cat src.json > ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: grep appended onto a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `grep x file >> ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: a heredoc redirected onto a managed path (redirect after <<) is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `cat <<EOF > ${target}\nsome content\nEOF` },
+  });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: sed -e script plus -i on a managed path is still denied (not misjudged as inline code)', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `sed -e 's/a/b/' -i ${target}` },
+  });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: a managed path inside $(...) is denied regardless of the outer verb', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `echo $(cat ${target})` },
+  });
+
+  // Documents the fix: the outer verb is `echo` (already unsafe on its own),
+  // but even `cat $(cat ${target})` -- outer verb allow-listed -- would deny,
+  // because the candidate sits inside an unterminated $( ). This closes the
+  // "safe outer verb credits an inner write" hole found while answering the
+  // review's command-substitution question.
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: a managed path inside backticks is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: 'echo `cat ' + target + '`' },
+  });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: find -execdir on a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `find ${target} -execdir rm {} \\;` },
+  });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: find -fprintf on a managed path is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `find ${target} -fprintf /tmp/out.txt '%p\\n'` },
+  });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: a managed path piped from find into xargs rm is allowed (accepted pipeline gap, not fixed)', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `find ${target} -maxdepth 1 | xargs rm` },
+  });
+
+  // Documents the accepted gap: the only literal candidate is in find's own
+  // (safe) segment; xargs/rm's segment has no candidate text at all, since the
+  // actual path flows through the pipe at runtime. Not a fix -- a record of
+  // current, deliberate behavior.
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a heredoc piped into bash, containing a cp onto a managed path, is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `cat <<EOF | bash\ncp x ${target}\nEOF` },
+  });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: tee to /dev/null piped into sh, containing a cp onto a managed path, is denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `tee /dev/null <<EOF | sh\ncp x ${target}\nEOF` },
+  });
+
+  expect(result.decision).toBe('deny');
+});
+
+test('Bash: a heredoc piped into grep, only mentioning a managed path, is denied (accepted false positive)', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `cat <<EOF | grep foo\nSee ${target} for details\nEOF` },
+  });
+
+  // `grep` downstream of the pipe is itself a safe read verb, so this specific
+  // case is actually harmless -- but the rule can't tell that without
+  // recursively parsing the downstream command, which is out of scope for a
+  // heuristic hook. This is an accepted false positive (an over-denial), not
+  // something to special-case into an allow.
   expect(result.decision).toBe('deny');
 });
