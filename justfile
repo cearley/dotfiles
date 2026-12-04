@@ -6,6 +6,7 @@
 # the scratch dir.
 test_suites := "tests/test-basic-memory-write-guard.sh"
 python_test_suites := "tests/test_memory_workflow.py tests/test_memory_workflow_hook_messages.py"
+ts_plugin := "home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard"
 
 # Excluded from `test` (not confirmed isolated):
 #   tests/test-claude-settings-ledger.sh      executes mock-rendered scripts (run-template
@@ -21,8 +22,36 @@ default:
 lint-sh *files:
     tests/lint-shell {{ if files == "" { "--all" } else { files } }}
 
-# Run all linters (currently lint-sh)
-lint: lint-sh
+# Install the chezmoi-tooling-guard TS plugin's devDependencies (bun), if not already present
+install-ts:
+    cd {{ ts_plugin }} && { [ -d node_modules ] || bun install --frozen-lockfile --silent; }
+
+# Typecheck the chezmoi-tooling-guard TS plugin
+typecheck-ts: install-ts
+    cd {{ ts_plugin }} && bunx tsc --noEmit --project hooks/tsconfig.typecheck.json
+
+# ESLint the chezmoi-tooling-guard TS plugin
+eslint-ts: install-ts
+    cd {{ ts_plugin }} && bunx eslint --config eslint.config.mjs hooks
+
+# Check the chezmoi-tooling-guard TS plugin's formatting (no writes)
+format-check-ts: install-ts
+    cd {{ ts_plugin }} && bunx biome format hooks
+
+# Rewrite the chezmoi-tooling-guard TS plugin's hooks/ with biome (formatting only, never test logic)
+fmt-ts: install-ts
+    cd {{ ts_plugin }} && bunx biome format --write hooks
+
+# Run the chezmoi-tooling-guard TS plugin's own test suite
+test-ts: install-ts
+    cd {{ ts_plugin }} && claude plugin test .
+
+# Typecheck, lint, format-check and test the chezmoi-tooling-guard TS plugin (the single quality gate `lint` wires in)
+lint-ts: typecheck-ts eslint-ts format-check-ts test-ts
+
+# Run all linters (runs both; fails if either fails)
+lint:
+    @rc=0; just lint-sh || rc=1; just lint-ts || rc=1; exit $rc
 
 # Rewrite plain home/**/*.sh with shfmt (never *.tmpl)
 fmt:
