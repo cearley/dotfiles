@@ -16,7 +16,7 @@ export default [
     rules: {
       ...tsPlugin.configs.recommended.rules,
       complexity: ['error', 10],
-      'max-lines': ['error', 500],
+      'max-lines': ['error', { max: 100, skipComments: true, skipBlankLines: true }],
     },
   },
 ];
