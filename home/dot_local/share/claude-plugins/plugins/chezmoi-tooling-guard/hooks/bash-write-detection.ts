@@ -1,12 +1,16 @@
 import { hasUnclosedSubshellOrBacktick, hasUnquotedPipe, leadingVerb, segmentBoundaries } from './shell-scan';
 
-// The trailing/leading char class also excludes backtick and both parens, not
-// just whitespace/`;&|'"`: without that, a candidate sitting right before a
-// substitution's closing `)`/backtick (e.g. `$(cat <managed>)`) swallows that
-// punctuation into the "path", which then fails the managed-path lookup below
-// and silently falls through to allow -- fail-open, the opposite of this
-// guard's purpose. Found via the $(...)/backtick tests added alongside
-// `hasUnclosedSubshellOrBacktick`.
+// Bash write-detection policy: does this command write to a `.claude*`-looking
+// path it shouldn't? Combines shell-scan.ts's generic parsing primitives with
+// verb/pattern knowledge (read vs. write verbs, inline interpreter -c/-e code,
+// heredoc bodies) into one exported decision, findUnsafeCandidatePaths --
+// register.ts needs nothing else from this module.
+
+// Char class also excludes backtick/parens, not just whitespace/`;&|'"`:
+// otherwise a candidate right before a substitution's closing `)`/backtick
+// (e.g. `$(cat <managed>)`) would swallow that punctuation into the "path",
+// failing the managed-path lookup and silently falling through to allow --
+// fail-open, the opposite of this guard's purpose.
 const CANDIDATE_PATTERN = /(?:~|\/[^\s;&|'"`()]*?)\/?\.claude[\w-]*\/[^\s;&|'"`()]*/g;
 // Non-global copy for a single .test() call -- a global regex's mutable lastIndex
 // would corrupt reuse across calls, so this can't just be CANDIDATE_PATTERN itself.
@@ -23,8 +27,8 @@ const WRITE_INDICATOR =
 const REDIRECT_BEFORE = /(?:\d+)?&?>{1,2}\|?\s*$/;
 const UNSAFE_FIND_FLAGS = /(^|\s)-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b/;
 
-// True only for a provably-safe read or script-execution use of the candidate at
-// `matchStart`. Everything else -- including an unrecognized verb -- returns
+// True only for a provably-safe read or script-execution use of the candidate
+// at `matchStart`. Everything else, including an unrecognized verb, returns
 // false and keeps today's deny: fail closed, not fail open.
 function isSafeReadOrExec(command: string, bounds: number[], matchStart: number): boolean {
   let segStart = 0;
@@ -77,12 +81,11 @@ function inlineCodeSpans(command: string, bounds: number[]): { start: number; en
   return spans;
 }
 
-// Only strip a heredoc body when its consumer is a non-executing data sink
-// (cat / tee / hc / hcom) AND the WHOLE opening line -- both before and after
-// the `<<` operator -- mentions no managed-looking path, AND the consumer's own
-// stdout isn't piped onward to something that would actually run the body
-// (`cat <<EOF | bash`). A redirect target named after `<<` (`cat <<EOF >
-// <managed>`) blocks stripping exactly like one named before it already did.
+// Strip a heredoc body only when its consumer is a non-executing data sink
+// (cat/tee/hc/hcom) AND the whole opening line mentions no managed-looking
+// path AND the consumer's stdout isn't piped onward to something that would
+// run the body (`cat <<EOF | bash`). A redirect target named after `<<`
+// blocks stripping exactly like one named before it already did.
 function stripSafeHeredocBodies(command: string): string {
   const heredocRe = /<<-?\s*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2(?=\s|$)/g;
   return command.replace(heredocRe, (full, _q, _delim, body, matchOffset: number) => {
@@ -107,11 +110,9 @@ function stripSafeHeredocBodies(command: string): string {
 
 // The whole "does this Bash command write somewhere it shouldn't" decision in
 // one call: strips safe heredoc bodies, finds every `.claude*`-looking path
-// candidate, and keeps only the ones not provably safe to leave alone (an
-// inline interpreter span with a write indicator, or a bare use that isn't a
-// recognized read/exec verb). Candidates starting with `~` are expanded
-// against `home`. Callers never need the heredoc/segment/inline-span/verb
-// machinery this hides -- only the final candidate paths.
+// candidate, and keeps only the ones not provably safe to leave alone.
+// Candidates starting with `~` are expanded against `home`. Callers never need
+// the heredoc/segment/inline-span/verb machinery this hides -- only the paths.
 export function findUnsafeCandidatePaths(command: string, home: string): string[] {
   const scanned = stripSafeHeredocBodies(command);
   const bounds = segmentBoundaries(scanned);

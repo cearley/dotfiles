@@ -1,5 +1,10 @@
 import type { EngineInterface } from 'claude-code';
 
+// Filesystem/environment primitives for this guard: resolving $HOME, chezmoi's
+// source root, and whether a real path is even in scope. No chezmoi-managed-
+// file or write-detection knowledge lives here -- see managed-path.ts and
+// bash-write-detection.ts for that.
+
 export async function homeDir($: EngineInterface): Promise<string> {
   const result = await $.process.run(['printenv', 'HOME']);
   return result.stdout.trim();
@@ -23,9 +28,8 @@ export function dirname(p: string): string {
 }
 
 // In scope for this guard at all: under $HOME/.claude*/ (live/deployed) or
-// the chezmoi source tree's dot_claude*/ directory (unapplied edits).
-// Everything else returns false immediately, same as the bash hook this
-// replaces -- no further resolution work for an out-of-scope path.
+// the chezmoi source tree's dot_claude*/ directory (unapplied edits). Anything
+// else returns false immediately -- no further resolution work needed.
 export function inScope(realPath: string, home: string, sourceRoot: string | undefined): boolean {
   if (new RegExp(`^${escapeRe(home)}/\\.claude[^/]*/`).test(realPath)) return true;
   if (sourceRoot && new RegExp(`^${escapeRe(sourceRoot)}/dot_claude[^/]*/`).test(realPath)) return true;

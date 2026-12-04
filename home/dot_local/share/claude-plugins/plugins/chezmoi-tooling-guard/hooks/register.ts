@@ -3,11 +3,19 @@ import { findUnsafeCandidatePaths } from './bash-write-detection';
 import { chezmoiSourceRoot, homeDir } from './env';
 import { checkManagedPath, type Verdict } from './managed-path';
 
+// Entry point: wires the chezmoi-managed-path verdict (managed-path.ts) and
+// the Bash write-detection policy (bash-write-detection.ts) into Edit/Write/
+// Bash tool.check hooks. All chezmoi-domain decisions live in those two
+// modules -- this file only dispatches to them.
+
+// `chezmoi add`/`re-add` on a profile settings.json corrupts its modify_
+// merge script -- caught before the general Bash write-detection pass below.
 const ADD_PATTERN = /(^|[\s;&|])chezmoi\s+(\S+\s+)?(add|re-add)\s+[^;&|]*\.claude[\w-]*\/settings\.json/;
 
 const EVAL_FAILURE: Verdict = { decision: 'ask', reason: 'chezmoi-tooling-guard failed to evaluate this call -- review manually.' };
 
 export const register: Register = (on) => {
+  // Edit/Write: resolve the target path and ask managed-path.ts for a verdict.
   on('tool.check', { tool: ['Edit', 'Write'] }, async ($, e, next) => {
     const input = e.input as { file_path?: string; old_string?: string; new_string?: string };
     if (!input.file_path) return next(e);
@@ -17,6 +25,8 @@ export const register: Register = (on) => {
     return verdict ?? next(e);
   }).catch(() => EVAL_FAILURE);
 
+  // Bash: deny profile-settings.json add/re-add outright, then scan the
+  // command for unsafe-looking managed-path candidates and verdict each one.
   on('tool.check', { tool: 'Bash' }, async ($, e, next) => {
     const input = e.input as { command?: string };
     const command = input.command ?? '';
@@ -35,6 +45,7 @@ export const register: Register = (on) => {
     const candidates = findUnsafeCandidatePaths(expanded, home);
     if (candidates.length === 0) return next(e);
 
+    // Any denied candidate wins outright; otherwise surface the first "ask".
     const sourceRoot = await chezmoiSourceRoot($);
     let askVerdict: Verdict | undefined;
     for (const candidate of candidates) {

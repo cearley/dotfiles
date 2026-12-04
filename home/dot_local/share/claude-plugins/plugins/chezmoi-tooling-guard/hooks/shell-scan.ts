@@ -1,13 +1,17 @@
+// Generic, domain-agnostic shell-command text scanning: segment boundaries,
+// pipe/subshell detection, leading-verb extraction. No chezmoi or write-
+// detection knowledge here -- just shell-syntax heuristics, reused by both
+// managed-path.ts's key-touch check and bash-write-detection.ts's policy.
+
 export function leadingVerb(segment: string): string | undefined {
   const m = segment.match(/^\s*(?:sudo\s+)?(\S+)/);
   return m?.[1]?.split('/').pop();
 }
 
 // Boundary offsets (not shell-exact -- a heuristic, not a parser): every point
-// right after an unquoted `;`, newline, `&&`, `||`, or lone `|`. Documented
-// limits: no `$(...)`/backtick *parsing* (only presence detection, see
-// `hasUnclosedSubshellOrBacktick`), no POSIX-correct escape tracking inside
-// double quotes beyond a simple `\"` check.
+// right after an unquoted `;`, newline, `&&`, `||`, or lone `|`. Known limits:
+// no `$(...)`/backtick *parsing* (presence detection only, see
+// `hasUnclosedSubshellOrBacktick`), no POSIX-correct quote-escape tracking.
 export function segmentBoundaries(command: string): number[] {
   const bounds = [0];
   let inSingle = false;
@@ -53,8 +57,8 @@ export function segmentBoundaries(command: string): number[] {
 }
 
 // True for a genuine unquoted `|` (not `||`, not inside a quoted string) --
-// reused, lighter-weight sibling of segmentBoundaries' quote tracking, scoped
-// to one short substring rather than the whole command.
+// a lighter sibling of segmentBoundaries' quote tracking, scoped to one
+// substring rather than the whole command.
 export function hasUnquotedPipe(text: string): boolean {
   let inSingle = false;
   let inDouble = false;
