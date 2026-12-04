@@ -62,7 +62,7 @@ bd close <id>         # Complete work
 
 ## Session Completion
 
-**When ending a work session**, complete the steps below. Pushing still goes through this repo's global git-workflow gates (`rules/global-preferences.md`): ask before committing, and ask again before pushing — don't push autonomously just because a session is ending.
+**When ending a work session**, complete the steps below. Push requires confirmation — don't push autonomously just because a session is ending.
 
 **WORKFLOW:**
 
