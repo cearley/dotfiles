@@ -5,7 +5,7 @@
 
      Renders empty (so chezmoi creates no file) when this machine lacks the profile or the
      `ai` tag. `zsh -lic` because hc starts programs with the core's bare PATH; `command`/`env`
-     bypass .zshrc's claude() hcom shadow; the profile is set inside the shell because .zshrc may
+     bypass any shell function named claude; the profile is set inside the shell because .zshrc may
      export one.
      hc requires the output to start with "---" and reads header values literally (no YAML
      quoting, no comments). Never name a wrapper claude.md: `hc run claude` would pick it up.
