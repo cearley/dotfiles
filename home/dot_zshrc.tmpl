@@ -63,8 +63,8 @@ export ARCHFLAGS="-arch $(uname -m)"
 # before the real binary runs, corrupting scripted output (e.g. `claude -p
 # --output-format stream-json`). `-o interactive` alone is true with no TTY
 # (e.g. a sourced-for-PATH shell), hence -t 0/-t 1. No recursion: hcom runs
-# it from a plain bash script, not our zsh function. Use `command claude
-# ...` to bypass the wrapper interactively.
+# it from a plain bash script, not our zsh function. Opt-in: hclaude/hcodex/
+# hgemini go through hcom; bare claude/codex/gemini run the real binary.
 _hcom_shadow() {
     local tool=$1
     shift
@@ -74,16 +74,14 @@ _hcom_shadow() {
         command "$tool" "$@"
     fi
 }
-claude() { if (( $+functions[_hcom_shadow] )); then _hcom_shadow claude "$@"; else command claude "$@"; fi }
-codex() { if (( $+functions[_hcom_shadow] )); then _hcom_shadow codex "$@"; else command codex "$@"; fi }
-# Deliberately supersedes the zsh-functions `gemini` install-on-demand proxy
-# autoloaded from .zshenv (still active in non-interactive shells).
-gemini() { if (( $+functions[_hcom_shadow] )); then _hcom_shadow gemini "$@"; else command gemini "$@"; fi }
+hclaude() { if (( $+functions[_hcom_shadow] )); then _hcom_shadow claude "$@"; else command claude "$@"; fi }
+hcodex() { if (( $+functions[_hcom_shadow] )); then _hcom_shadow codex "$@"; else command codex "$@"; fi }
+hgemini() { if (( $+functions[_hcom_shadow] )); then _hcom_shadow gemini "$@"; else command gemini "$@"; fi }
 # cmux's own native agent launchers (`omc`, `claude-teams`, `codex-teams`,
-# `omo`, `omx`) bypass claude()/codex() above, so hcom's hooks (active only
+# `omo`, `omx`) bypass hclaude()/hcodex() above, so hcom's hooks (active only
 # "with hcom in front"; no passive watcher like SpecStory) never activate —
 # remind to run `hcom start`. Plain `cmux` panes are normal interactive
-# shells, so claude()/codex()/gemini() above apply as usual there.
+# shells, so hclaude()/hcodex()/hgemini() above apply as usual there.
 cmux() {
     case $1 in
         omc|claude-teams|codex-teams|omo|omx)
