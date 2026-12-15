@@ -43,6 +43,11 @@
       "description": "Denies direct edits to chezmoi-managed Claude Code tooling files, pointing at the real source instead. Installed machine-wide via packages.yaml's global plugins list, not opt-in per project -- see claude-tooling.md."
     },
     {
+      "name": "home-repo",
+      "source": "./plugins/home-repo",
+      "description": "Makes any repo a home repo: a .claude/home.json manifest names the repos it coordinates, and /home opens them as hc sub-agents, Herdr spaces or added directories. Installed machine-wide via packages.yaml's global plugins list, so its child role loads in every repo session."
+    },
+    {
       "name": "ccenv-profile-guard",
       "description": "Asks before a tool call crosses a ccenv-managed Claude Code profile boundary. Installed machine-wide via packages.yaml's global plugins list, not opt-in per project. Authored and owned by the separate zsh-claude-env project; this entry only drives installation. From cearley/zsh-claude-env.",
       "source": {

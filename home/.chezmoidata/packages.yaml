@@ -261,6 +261,7 @@ packages:
           - 'claude-code-setup@claude-plugins-official'
           - 'claude-md-management@claude-plugins-official'
           - 'chezmoi-tooling-guard@chezmoi-personal' # Replaces the retired claude-tooling-write-guard bash hook
+          - 'home-repo@chezmoi-personal' # Home-repo mod (replaces viewpoint-home bin/vp); user scope so its child role loads in every repo
           - 'ccenv-profile-guard@chezmoi-personal' # Replaces the retired claude-profile-mismatch-guard bash hook; mod authored in cearley/zsh-claude-env
           - 'hcom-hud@hcom-hud' # hcom handle/status/unread band + /hcom roster pane; no-op outside hcom sessions
           - 'oh-my-claudecode@omc'
