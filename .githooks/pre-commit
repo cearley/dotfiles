@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 # Pre-commit hook: lint staged shell files and templates under home/, and run
-# `just lint-ts` when anything under the TS plugin is staged.
+# `just lint-ts <plugin>` for each TS plugin with staged files.
 # Enable once per clone with `just hooks`. Bypass with --no-verify.
 
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-ts_plugin=home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard
+ts_plugins=(
+	home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard
+	home/dot_local/share/claude-plugins/plugins/home-repo
+)
 files=()
 while IFS= read -r f; do files+=("$f"); done < <(git diff --cached --name-only --diff-filter=ACMR -- home/)
 [[ ${#files[@]} -eq 0 ]] && exit 0
 
 rc=0
 tests/lint-shell "${files[@]}" || rc=1
-if printf '%s\n' "${files[@]}" | grep -q "^$ts_plugin/"; then
-	just lint-ts || rc=1
-fi
+for ts_plugin in "${ts_plugins[@]}"; do
+	if printf '%s\n' "${files[@]}" | grep -q "^$ts_plugin/"; then
+		just lint-ts "$ts_plugin" || rc=1
+	fi
+done
 exit $rc

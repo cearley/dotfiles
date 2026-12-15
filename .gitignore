@@ -64,3 +64,13 @@ home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard/node_modules/
 # into this plugin's types/ (same two subfolder names). Drop claude-code-mcp
 # if present — register.ts never imports MCP tool types.
 home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard/types/
+
+# home-repo dev tooling (bun install in the plugin dir)
+home/dot_local/share/claude-plugins/plugins/home-repo/node_modules/
+
+# home-repo: same ambient-.d.ts convention as chezmoi-tooling-guard above,
+# but only the generated engine-type subfolder is ignored — types/index.d.ts
+# is this plugin's own committed $.state contract (named in plugin.json's
+# "types" field) and must stay tracked. register.ts never imports MCP tool
+# types, so only claude-code/ is needed, not claude-code-tools/.
+home/dot_local/share/claude-plugins/plugins/home-repo/types/claude-code/
