@@ -118,5 +118,6 @@
         ]
       }
     ]
-  }
+  },
+  "cleanupPeriodDays": 99999
 }
