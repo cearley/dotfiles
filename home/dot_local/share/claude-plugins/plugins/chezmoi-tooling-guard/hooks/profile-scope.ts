@@ -107,7 +107,14 @@ function pluginNamePattern(name: string): RegExp {
   return new RegExp(`(?<![\\w@.-])${escapeRe(name)}(?:@[\\w-]+)?(?![\\w@.-])`);
 }
 
-export async function checkProfileScope($: EngineInterface, command: string, sourceRoot: string | undefined): Promise<ScopeVerdict | undefined> {
+export async function checkProfileScope($: EngineInterface, rawCommand: string, sourceRoot: string | undefined): Promise<ScopeVerdict | undefined> {
+  // A `\` immediately followed by a newline is a shell line continuation, not
+  // a command separator -- segmentBoundaries would otherwise split on that
+  // newline anyway, cutting a CLAUDE_CONFIG_DIR assignment or a plugin name
+  // away from the call it belongs to. Replaced with two spaces (not removed)
+  // so every index computed below still lines up with this string.
+  const command = rawCommand.replace(/\\\n/g, '  ');
+
   if (PROFILE_LOOP.test(command)) return undefined;
 
   const calls = claudePluginCalls(command).filter((c) => STATE_CHANGING_VERBS.has(c.verb));

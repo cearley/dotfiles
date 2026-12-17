@@ -916,6 +916,34 @@ test('Bash: a 0<&3 input redirect right after a CLAUDE_CONFIG_DIR assignment doe
   expect(result.reason).toContain('work');
 });
 
+test('Bash: a backslash line continuation between the CLAUDE_CONFIG_DIR assignment and the call is still asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work \\\nclaude plugin install home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+  expect(result.reason).toContain('work');
+});
+
+test('Bash: a backslash line continuation between the verb and the plugin name is still asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin install \\\nhome-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+  expect(result.reason).toContain('work');
+});
+
 test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {
   on('tool.check', () => ({ decision: 'allow' }));
   let sourceRootCalls = 0;
