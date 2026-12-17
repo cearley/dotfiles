@@ -36,8 +36,10 @@ export async function openSubagents($: EngineInterface, ctx: Ctx, targets: Targe
         lines.push(`${n}: sub-agent ${name} (${live.address}) already running`);
         up.push({ name, address: live.address });
       } else {
-        const gone = live.parent && !list.some((t) => t.address === live.parent && t.state === 'live') ? ', which is gone,' : '';
-        const msg = `warning: ${n}: ${name} (${live.address}) belongs to terminal '${live.parent ?? 'none'}'${gone} and reports there; skipped (stop it with: hc kill ${live.address})`;
+        const gone = live.parent && !list.some((t) => t.address === live.parent && t.state === 'live');
+        const msg = gone
+          ? `warning: ${n}: ${name} (${live.address}) belonged to terminal '${live.parent}', which is gone; free it with: hc kill ${live.address}, then open ${n} again`
+          : `warning: ${n}: ${name} (${live.address}) belongs to terminal '${live.parent ?? 'none'}' and reports there; skipped (stop it with: hc kill ${live.address})`;
         lines.push(msg);
         toast($, msg);
       }

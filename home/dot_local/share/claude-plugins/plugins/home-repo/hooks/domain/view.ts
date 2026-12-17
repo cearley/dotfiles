@@ -17,6 +17,13 @@ export type ViewInput = {
   taskText?: string; // undefined: unreadable
 };
 
+// A row this terminal owns (`r.agent` starts with `open`, as agentState
+// spells it), whose hc status means the agent needs the user, not just
+// working: `blocked` (asking permission or a question) and `error`. A row
+// another terminal owns isn't ours to act on, so it's left out here.
+export const needsAttention = (r: Pick<HomeRepoRow, 'agent' | 'status'>): boolean =>
+  r.agent.startsWith('open') && (r.status === 'blocked' || r.status === 'error');
+
 export function repoRows(m: Manifest, list: HcTerminal[] | undefined, terminal: string | undefined): HomeRepoRow[] {
   return m.repos.map((r) => {
     const name = m.agentPrefix + r.name;
@@ -59,6 +66,8 @@ export function statusText(v: HomeView): string | undefined {
   if (!v.task && v.open === 0) return undefined;
   const parts = [];
   if (!v.noTerminal) parts.push(`${v.open ?? '?'}/${v.repos.length} open`);
+  const waiting = v.repos.filter(needsAttention).length;
+  if (waiting) parts.push(`${waiting} waiting on you`);
   if (v.task) parts.push(`task ${taskSummary(v)}`);
   return `home: ${parts.join(' · ')}`;
 }
