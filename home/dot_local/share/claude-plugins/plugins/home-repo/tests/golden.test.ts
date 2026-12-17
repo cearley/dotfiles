@@ -121,6 +121,14 @@ test('golden no-spaces: --as dirs only queues /add-dir, run from a timer', async
   expect(callLines(w.calls)).toEqual(['hc ls --json', 'hc ls --json']);
 });
 
+test('golden no-spaces: a directory the engine already has is not re-queued', async ($, on) => {
+  const w = engine(on, { env: BEDROCK, engineDirs: [dirOf('gearbox')] });
+  await start($);
+  expect(await home($, 'open gearbox web --as dirs')).toBe(`${dirOf('gearbox')}: already added\n/add-dir ${dirOf('web')} (queued)`);
+  await w.clock.advance(1000);
+  expect(w.addDirs).toEqual([dirOf('web')]);
+});
+
 test('golden spaces: Claude running, shell only, no space', async ($, on) => {
   const w = engine(on, { env: BEDROCK, herdrLs: HERDR_LS, hcGet: HC_GET });
   await start($);

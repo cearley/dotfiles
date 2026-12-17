@@ -72,8 +72,12 @@ async function openRequest($: EngineInterface, ctx: Ctx, req: OpenRequest): Prom
       )),
     );
   const dirs = t.ok.filter((x) => x.repo.addDir !== false).map((x) => x.dir);
-  for (const d of dirs) lines.push(req.dryRun ? `would run: /add-dir ${shellQuote(d)}` : `/add-dir ${shellQuote(d)} (queued)`);
-  if (!req.dryRun) queueAddDirs($, dirs);
+  // Skip dirs the engine already has (another open, or the session's own cwd/add-dir).
+  const already = new Set((await $.state.get({ plugin: 'engine', key: 'rules' } as const)).value?.directories.map((d) => d.path) ?? []);
+  const toAdd = dirs.filter((d) => !already.has(d));
+  for (const d of dirs)
+    lines.push(already.has(d) ? `${d}: already added` : req.dryRun ? `would run: /add-dir ${shellQuote(d)}` : `/add-dir ${shellQuote(d)} (queued)`);
+  if (!req.dryRun) queueAddDirs($, toAdd);
   return lines.join('\n');
 }
 

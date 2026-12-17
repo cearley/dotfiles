@@ -77,6 +77,8 @@ export type World = {
   // unplaced with.
   surfaces?: string[];
   unplaced?: string;
+  // Directories the engine already has, as $.state.get({plugin:'engine',key:'rules'}) reports them.
+  engineDirs?: string[];
 };
 
 const ok = (stdout = '') => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } });
@@ -205,6 +207,9 @@ export function engine(on: On, w: World = {}) {
   });
   on('ui.status', (_: unknown, e: { text?: string }) => (statuses.push(e.text), { value: undefined }));
   on('command.run', { command: 'add-dir' }, (_: unknown, e: { args: string }) => (addDirs.push(e.args), { value: {} }));
+  on('state.get', { plugin: 'engine', key: 'rules' }, () => ({
+    value: { value: { rules: [], directories: (w.engineDirs ?? []).map((path) => ({ path, source: 'session' })) }, version: 1 },
+  }));
   on('process.run', (_: unknown, e: { argv: string[] }) => {
     const a = e.argv;
     const [bin, sub] = a;
