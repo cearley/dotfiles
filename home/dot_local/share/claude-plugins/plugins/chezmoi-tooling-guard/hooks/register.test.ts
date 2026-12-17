@@ -763,6 +763,21 @@ test("Bash: a .claude-plugin/ manifest path alongside a real CLAUDE_CONFIG_DIR d
   expect(result.reason).toContain('home-repo');
 });
 
+test("Bash: a profile's own .claude-settings.json filename alongside a real CLAUDE_CONFIG_DIR doesn't read as a second named profile", async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall home-repo@chezmoi-personal && jq . ${SRC}/dot_claude-work/.claude-settings.json`,
+    },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
 test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {
   on('tool.check', () => ({ decision: 'allow' }));
   let sourceRootCalls = 0;

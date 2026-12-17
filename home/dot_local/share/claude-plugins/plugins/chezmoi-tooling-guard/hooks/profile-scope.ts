@@ -21,8 +21,12 @@ const CLAUDE_PLUGIN_CMD = /\bclaude\s+plugins?\s+(\S+)/;
 // without the exclusion, a path through one in the same command as a real
 // `CLAUDE_CONFIG_DIR=...` assignment reads as two profiles named (skipping
 // the check), and a path through one with no real profile named reads as a
-// nonexistent "plugin" profile.
-const NAMED_PROFILE = /\.claude-(?!plugin\b)([a-zA-Z0-9][\w-]*)\b/g;
+// nonexistent "plugin" profile. The trailing boundary excludes `.`/`-` too
+// (not just `\b`'s word-vs-non-word line), so a profile's own
+// `.claude-<name>.something` file (e.g. `.claude-settings.json`) doesn't
+// read as a same-named profile either -- the same false-positive shape as
+// `.claude-plugin`, just from a different real file.
+const NAMED_PROFILE = /\.claude-(?!plugin\b)([a-zA-Z0-9][\w-]*)(?![\w.-])/g;
 // A `for ... in ...` loop already means the command is deliberately iterating
 // profiles itself -- the same shape `uninstall-claude-plugin-everywhere` and
 // this script's own chezmoi-apply plugin-install loop both use. Checked
@@ -78,11 +82,10 @@ function declaredGlobalPlugins(packagesText: string): string[] {
 // Every `claude plugin <verb>` occurrence in the command, not just the
 // first -- a read-only call earlier in a compound command (`claude plugin
 // list; ... claude plugin uninstall ...`) must not hide a real one later.
-// Builds its own regex instance per call so the shared `g`-less
-// CLAUDE_PLUGIN_CMD (used elsewhere via plain .test()) never gets a mutated
-// lastIndex from this.
+// Clones CLAUDE_PLUGIN_CMD with a `g` flag rather than duplicating its
+// pattern text, so the two checks can never drift out of agreement.
 function claudePluginCalls(command: string): Array<{ verb: string; start: number; end: number }> {
-  return [...command.matchAll(/\bclaude\s+plugins?\s+(\S+)/g)].map((m) => ({ verb: m[1], start: m.index, end: m.index + m[0].length }));
+  return [...command.matchAll(new RegExp(CLAUDE_PLUGIN_CMD, 'g'))].map((m) => ({ verb: m[1], start: m.index, end: m.index + m[0].length }));
 }
 
 function segmentEndAfter(command: string, index: number): number {
