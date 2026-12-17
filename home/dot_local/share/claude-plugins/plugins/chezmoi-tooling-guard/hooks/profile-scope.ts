@@ -4,8 +4,8 @@ import { segmentBoundaries } from './shell-scan';
 
 // Bash profile-scope nudge: `claude plugin install/uninstall/update/enable/
 // disable <name>[@marketplace]` naming exactly one profile explicitly (via a
-// CLAUDE_CONFIG_DIR assignment or a literal path containing `.claude-<name>`)
-// for a plugin packages.yaml's global list declares machine-wide gets an
+// CLAUDE_CONFIG_DIR assignment) for a plugin packages.yaml's global list
+// declares machine-wide gets an
 // `ask`, never a `deny`: that list is installed into every profile by
 // chezmoi's for_each_claude_env script (see claude-tooling.md), so naming one
 // profile explicitly is very likely a slip, not a choice -- but a genuine
@@ -16,17 +16,14 @@ import { segmentBoundaries } from './shell-scan';
 
 const STATE_CHANGING_VERBS = new Set(['install', 'i', 'uninstall', 'remove', 'update', 'enable', 'disable']);
 const CLAUDE_PLUGIN_CMD = /\bclaude\s+plugins?\s+(\S+)/;
-// Excludes `.claude-plugin` specifically: every plugin (this one included)
-// deploys a `.claude-plugin/` manifest folder, which is not a profile --
-// without the exclusion, a path through one in the same command as a real
-// `CLAUDE_CONFIG_DIR=...` assignment reads as two profiles named (skipping
-// the check), and a path through one with no real profile named reads as a
-// nonexistent "plugin" profile. The trailing boundary excludes `.`/`-` too
-// (not just `\b`'s word-vs-non-word line), so a profile's own
-// `.claude-<name>.something` file (e.g. `.claude-settings.json`) doesn't
-// read as a same-named profile either -- the same false-positive shape as
-// `.claude-plugin`, just from a different real file.
-const NAMED_PROFILE = /\.claude-(?!plugin\b)([a-zA-Z0-9][\w-]*)(?![\w.-])/g;
+// Only a `CLAUDE_CONFIG_DIR=` assignment decides which profile `claude
+// plugin` actually writes to -- a `.claude-<name>` path appearing anywhere
+// else in the command (a `cat`, `cd`, or any other unrelated reference) names
+// nothing, so the match is scoped to the assignment's own value rather than
+// scanned for anywhere. That scoping is what rules out a `.claude-plugin/`
+// manifest folder or a profile's own `.claude-settings.json` filename as
+// "another profile" too: neither can appear inside the assignment itself.
+const NAMED_PROFILE = /(?<![\w])CLAUDE_CONFIG_DIR=['"]?[^\s'"]*?\.claude-([a-zA-Z0-9][\w-]*)(?![\w.-])/g;
 // A `for ... in ...` loop already means the command is deliberately iterating
 // profiles itself -- the same shape `uninstall-claude-plugin-everywhere` and
 // this script's own chezmoi-apply plugin-install loop both use. Checked

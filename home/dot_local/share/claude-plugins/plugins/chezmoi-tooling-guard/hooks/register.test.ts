@@ -794,6 +794,34 @@ test('Bash: a second claude plugin call naming a different profile later in the 
   expect(result.reason).toContain('work');
 });
 
+test('Bash: an unrelated .claude-<name> path reference earlier in the command does not mask the real CLAUDE_CONFIG_DIR profile', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `cat ${HOME}/.claude-personal/settings.json && CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall home-repo@chezmoi-personal`,
+    },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+  expect(result.reason).toContain('work');
+});
+
+test('Bash: a .claude-<name> path with no CLAUDE_CONFIG_DIR assignment (e.g. a cd) names no profile', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `cd ${HOME}/.claude-work && claude plugin install home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
 test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {
   on('tool.check', () => ({ decision: 'allow' }));
   let sourceRootCalls = 0;
