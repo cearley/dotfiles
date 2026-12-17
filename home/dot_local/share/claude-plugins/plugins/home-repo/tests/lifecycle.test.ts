@@ -23,7 +23,7 @@ test('a second open starts none; a foreign or orphaned agent is skipped', async 
   expect(again.split('\n').slice(0, 3)).toEqual([
     'gearbox: sub-agent vp-gearbox (t-vp-gearbox) already running',
     'web: sub-agent vp-web (t-vp-web) already running',
-    "warning: utils: vp-utils (t9) belongs to terminal 't-gone', which is gone, and reports there; skipped (stop it with: hc kill t9)",
+    "warning: utils: vp-utils (t9) belonged to terminal 't-gone', which is gone; free it with: hc kill t9, then open utils again",
   ]);
   expect(runs(w.calls).length).toBe(2);
   expect(w.toasts).toEqual([again.split('\n')[2]]);

@@ -16,6 +16,7 @@ export async function registerTools($: EngineInterface): Promise<void> {
     name: 'open',
     description:
       'Open repo agents for this home repo, as /home open does: hc sub-agents of this terminal (default), Herdr spaces, or only /add-dir. Reuses agents this terminal already owns; skips ones another terminal owns. Returns what it did, one line per repo.',
+    isDeferred: false, // used at the start of most home sessions; skip the ToolSearch round-trip
     inputSchema: {
       type: 'object',
       properties: {

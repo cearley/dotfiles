@@ -1,7 +1,7 @@
 import type { BoxProps, ElementConstructor, RenderElement, TextProps } from 'claude-code';
 import type { HomeView } from '../../types';
 import { STATUSES } from '../domain/taskfile';
-import { taskSummary } from '../domain/view';
+import { needsAttention, taskSummary } from '../domain/view';
 
 // The home pane (`/home` toggles it): the manifest, its repo agents and the
 // task file's items. register.ts polls, writes the view to $.state (its VIEW
@@ -39,7 +39,7 @@ export function drawPane({ Box, Text }: Ui, v: HomeView | null): RenderElement {
         Sub-agents {v.noTerminal ? '?' : (v.open ?? '?')}/{v.repos.length} open{v.open === null ? ` (${v.transport} ls failed)` : ''}
       </Text>
       {v.repos.map((r) => (
-        <Text dimColor={r.agent === 'closed'} wrap="truncate-end">
+        <Text color={needsAttention(r.status) ? 'error' : undefined} dimColor={!needsAttention(r.status) && r.agent === 'closed'} wrap="truncate-end">
           {r.repo.padEnd(width)} {r.agent}
           {r.status ? ` ${r.status}` : ''}
         </Text>

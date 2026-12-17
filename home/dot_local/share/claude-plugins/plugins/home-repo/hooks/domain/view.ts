@@ -17,6 +17,10 @@ export type ViewInput = {
   taskText?: string; // undefined: unreadable
 };
 
+// hc's own live-terminal status words that mean the agent needs the user,
+// not just working: `blocked` (asking permission or a question) and `error`.
+export const needsAttention = (status: string | null): boolean => status === 'blocked' || status === 'error';
+
 export function repoRows(m: Manifest, list: HcTerminal[] | undefined, terminal: string | undefined): HomeRepoRow[] {
   return m.repos.map((r) => {
     const name = m.agentPrefix + r.name;
@@ -59,6 +63,8 @@ export function statusText(v: HomeView): string | undefined {
   if (!v.task && v.open === 0) return undefined;
   const parts = [];
   if (!v.noTerminal) parts.push(`${v.open ?? '?'}/${v.repos.length} open`);
+  const waiting = v.repos.filter((r) => needsAttention(r.status)).length;
+  if (waiting) parts.push(`${waiting} waiting on you`);
   if (v.task) parts.push(`task ${taskSummary(v)}`);
   return `home: ${parts.join(' · ')}`;
 }
