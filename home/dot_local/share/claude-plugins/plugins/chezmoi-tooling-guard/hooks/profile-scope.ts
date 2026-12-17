@@ -107,10 +107,7 @@ export async function checkProfileScope($: EngineInterface, command: string, sou
 
   const calls = claudePluginCalls(command).filter((c) => STATE_CHANGING_VERBS.has(c.verb));
   if (calls.length === 0) return undefined;
-
-  const profiles = namedProfiles(command);
-  if (profiles.size !== 1) return undefined; // none named (ambient profile) or 2+ (already cross-profile-aware)
-  const [profile] = profiles;
+  if (namedProfiles(command).size === 0) return undefined; // no profile named anywhere -- ambient profile, nothing to flag
 
   if (!sourceRoot) return undefined; // can't check packages.yaml for ground truth -- fail quiet, not noisy
   const packagesText = await $.fs.read(`${sourceRoot}/.chezmoidata/packages.yaml`).catch(() => undefined);
@@ -124,7 +121,18 @@ export async function checkProfileScope($: EngineInterface, command: string, sou
   // mentioned later in an unrelated segment is never mistaken for the one
   // this call actually touches.
   for (const call of calls) {
-    const afterVerb = command.slice(call.end, segmentEndAfter(command, call.start));
+    const segmentEnd = segmentEndAfter(command, call.start);
+    // Profiles named up through this call's own segment only, not the whole
+    // command -- a profile named in a LATER segment (e.g. a second `claude
+    // plugin` call further along naming a different profile) hasn't happened
+    // yet as far as this call is concerned, and must not inflate the count
+    // into "2+ named, already cross-profile-aware" and suppress the check.
+    // An earlier `export CLAUDE_CONFIG_DIR=...;` still counts, correctly.
+    const profiles = namedProfiles(command.slice(0, segmentEnd));
+    if (profiles.size !== 1) continue; // none named yet, or already cross-profile-aware by this point
+    const [profile] = profiles;
+
+    const afterVerb = command.slice(call.end, segmentEnd);
     const pluginName = declaredNames.find((name) => pluginNamePattern(name).test(afterVerb));
     if (pluginName) {
       return {
