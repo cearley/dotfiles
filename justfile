@@ -7,7 +7,7 @@
 test_suites := "tests/test-basic-memory-write-guard.sh"
 python_test_suites := "tests/test_memory_workflow.py tests/test_memory_workflow_hook_messages.py"
 ts_plugin := "home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard"
-ts_plugins := "home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard home/dot_local/share/claude-plugins/plugins/home-repo"
+ts_plugins := "home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard"
 
 # Excluded from `test` (not confirmed isolated):
 #   tests/test-claude-settings-ledger.sh      executes mock-rendered scripts (run-template
