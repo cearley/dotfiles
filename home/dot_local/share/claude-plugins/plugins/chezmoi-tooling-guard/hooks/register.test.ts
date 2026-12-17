@@ -193,6 +193,16 @@ test('Bash: cat of a managed path is allowed', async ($, on) => {
   expect(result.decision).toBe('allow');
 });
 
+test('Bash: a 2>&1 redirect does not get mistaken for the && boundary when scanning for a managed path', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `cat 2>&1 ${target}` } });
+
+  expect(result.decision).toBe('allow');
+});
+
 test('Bash: a heredoc only mentioning a managed path, consumed by cat, is allowed', async ($, on) => {
   const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
   envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
@@ -850,6 +860,36 @@ test('Bash: an unrelated plugin named under a different profile does not exempt 
   expect(result.decision).toBe('ask');
   expect(result.reason).toContain('home-repo');
   expect(result.reason).toContain('personal');
+});
+
+test('Bash: calls chained with a lone & (background operator) are scoped per segment, same as &&', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin install foo-unrelated@some-marketplace & CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install home-repo@chezmoi-personal`,
+    },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+  expect(result.reason).toContain('personal');
+});
+
+test('Bash: a backgrounded earlier call does not leak its profile onto a later ambient one across a lone &', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin install foo-unrelated@some-marketplace & claude plugin install home-repo@chezmoi-personal`,
+    },
+  });
+
+  expect(result.decision).toBe('allow');
 });
 
 test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {

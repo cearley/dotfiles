@@ -9,9 +9,10 @@ export function leadingVerb(segment: string): string | undefined {
 }
 
 // Boundary offsets (not shell-exact -- a heuristic, not a parser): every point
-// right after an unquoted `;`, newline, `&&`, `||`, or lone `|`. Known limits:
-// no `$(...)`/backtick *parsing* (presence detection only, see
-// `hasUnclosedSubshellOrBacktick`), no POSIX-correct quote-escape tracking.
+// right after an unquoted `;`, newline, `&&`, `||`, lone `|`, or lone `&`
+// (the background operator). Known limits: no `$(...)`/backtick *parsing*
+// (presence detection only, see `hasUnclosedSubshellOrBacktick`), no
+// POSIX-correct quote-escape tracking.
 export function segmentBoundaries(command: string): number[] {
   const bounds = [0];
   let inSingle = false;
@@ -41,6 +42,13 @@ export function segmentBoundaries(command: string): number[] {
     if (c === '&' && command[i + 1] === '&') {
       bounds.push(i + 2);
       i++;
+      continue;
+    }
+    if (c === '&') {
+      // A lone `&` backgrounds the command before it -- a real boundary --
+      // unless it sits next to a `>` as part of a redirect (`2>&1`, `>&2`,
+      // `&>file`): then it's not an operator at all.
+      if (command[i - 1] !== '>' && command[i + 1] !== '>') bounds.push(i + 1);
       continue;
     }
     if (c === '|' && command[i + 1] === '|') {
