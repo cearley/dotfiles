@@ -640,6 +640,59 @@ test('Bash: a plugin that only appears in a different, non-plugins @-shaped list
   expect(result.decision).toBe('allow');
 });
 
+test('Bash: a bare plugin name with no @marketplace suffix is still asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin uninstall home-repo` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+const PACKAGES_YAML_WITH_COMMENTED_ENTRY = `
+claude_code:
+  plugins:
+  - 'home-repo@chezmoi-personal'
+  # - 'fulcrum-skills@viewpoint-tools' # Project/local-only plugin
+  - 'ccenv-profile-guard@chezmoi-personal'
+`;
+
+test('Bash: a commented-out plugin entry is not treated as globally declared', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: PACKAGES_YAML_WITH_COMMENTED_ENTRY });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install fulcrum-skills@viewpoint-tools` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+const PACKAGES_YAML_WITH_SIBLING_LIST_AFTER = `
+claude_code:
+  plugins:
+  - 'home-repo@chezmoi-personal'
+  skills:
+  - 'not-a-plugin@some-marketplace'
+`;
+
+test('Bash: a sibling @-shaped list right after plugins: (not last in the file) is excluded, not swept into the block', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: PACKAGES_YAML_WITH_SIBLING_LIST_AFTER });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install not-a-plugin@some-marketplace` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
 test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {
   on('tool.check', () => ({ decision: 'allow' }));
   let sourceRootCalls = 0;

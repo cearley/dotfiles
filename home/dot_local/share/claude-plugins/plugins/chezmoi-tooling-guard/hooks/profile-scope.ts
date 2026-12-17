@@ -15,11 +15,6 @@ import { escapeRe } from './env';
 
 const STATE_CHANGING_VERBS = new Set(['install', 'i', 'uninstall', 'remove', 'update', 'enable', 'disable']);
 const CLAUDE_PLUGIN_CMD = /\bclaude\s+plugins?\s+(\S+)/;
-// The plugin argument is always shaped `<name>@<marketplace>`, found by that
-// shape rather than by position -- so a flag before it
-// (`install --scope user <plugin>`, the CLI's own `[options] <plugin>` usage
-// order) is never mistaken for the plugin name.
-const PLUGIN_TOKEN = /(?:^|\s)([\w.-]+)@[\w-]+/;
 const NAMED_PROFILE = /\.claude-([a-zA-Z0-9][\w-]*)\b/g;
 // A `for ... in ...` loop already means the command is deliberately iterating
 // profiles itself -- the same shape `uninstall-claude-plugin-everywhere` and
@@ -42,26 +37,35 @@ function namedProfiles(command: string): Set<string> {
   return names;
 }
 
-// Scopes the global-plugin check to the actual `plugins:` list under
-// `claude_code:`, not the whole file -- packages.yaml declares other
-// `name@value`-shaped lists (skills, marketplaces) that must never count as
-// "installed everywhere" just because they share that shape.
-function pluginsBlock(packagesText: string): string {
+// Bare plugin name from each real `- 'name@marketplace'` (or `"..."`) list
+// item under the actual `plugins:` key within `claude_code:` -- not the whole
+// file, which declares other `name@value`-shaped lists (skills,
+// marketplaces) that must never count as "installed everywhere" just
+// because they share that shape, and not a commented-out entry (`#
+// - '...'`), which was never actually installed anywhere. List items share
+// the `plugins:` key's own indentation in this file's style, so a real
+// sibling key (not a list item, not a comment) at that same indentation is
+// what ends the block -- a plain indentation cutoff can't tell a sibling key
+// apart from a list item at the same level.
+const PLUGIN_ITEM = /^-\s*['"]([^'"@]+)@[\w-]+['"]/;
+
+function declaredGlobalPlugins(packagesText: string): string[] {
   const lines = packagesText.split('\n');
   const keyIndex = lines.findIndex((line) => /^(\s*)plugins:\s*(#.*)?$/.test(line));
-  if (keyIndex === -1) return '';
+  if (keyIndex === -1) return [];
   const indentLen = /^(\s*)/.exec(lines[keyIndex])![1].length;
-  const block: string[] = [];
+  const names: string[] = [];
   for (let i = keyIndex + 1; i < lines.length; i++) {
     const line = lines[i];
-    if (line.trim() === '') {
-      block.push(line);
-      continue;
-    }
-    if (line.length - line.trimStart().length < indentLen) break;
-    block.push(line);
+    const trimmed = line.trim();
+    if (trimmed === '') continue;
+    if (line.length - line.trimStart().length < indentLen) break; // dedented past claude_code's own mapping
+    if (trimmed.startsWith('#')) continue; // a comment -- never a declared name, never ends the block
+    if (!trimmed.startsWith('-')) break; // a real sibling key at this same indentation -- block is over
+    const m = PLUGIN_ITEM.exec(trimmed);
+    if (m) names.push(m[1]);
   }
-  return block.join('\n');
+  return names;
 }
 
 export async function checkProfileScope($: EngineInterface, command: string, sourceRoot: string | undefined): Promise<ScopeVerdict | undefined> {
@@ -71,11 +75,6 @@ export async function checkProfileScope($: EngineInterface, command: string, sou
   if (!STATE_CHANGING_VERBS.has(verb)) return undefined;
   if (PROFILE_LOOP.test(command)) return undefined;
 
-  const afterVerb = command.slice(match.index + match[0].length);
-  const pluginMatch = PLUGIN_TOKEN.exec(afterVerb);
-  if (!pluginMatch) return undefined;
-  const [, pluginName] = pluginMatch;
-
   const profiles = namedProfiles(command);
   if (profiles.size !== 1) return undefined; // none named (ambient profile) or 2+ (already cross-profile-aware)
   const [profile] = profiles;
@@ -84,8 +83,12 @@ export async function checkProfileScope($: EngineInterface, command: string, sou
   const packagesText = await $.fs.read(`${sourceRoot}/.chezmoidata/packages.yaml`).catch(() => undefined);
   if (packagesText === undefined) return undefined;
 
-  const declaredGlobally = new RegExp(`['"]${escapeRe(pluginName)}@[\\w-]+['"]`).test(pluginsBlock(packagesText));
-  if (!declaredGlobally) return undefined;
+  // Look up by declared name rather than by shape: finds a bare name with no
+  // `@marketplace` suffix (a valid CLI argument), and isn't thrown off by a
+  // CLI flag sitting between the verb and the plugin argument.
+  const afterVerb = command.slice(match.index + match[0].length);
+  const pluginName = declaredGlobalPlugins(packagesText).find((name) => new RegExp(`(?:^|\\s)${escapeRe(name)}(?:@[\\w-]+)?(?:\\s|$)`).test(afterVerb));
+  if (!pluginName) return undefined;
 
   return {
     decision: 'ask',
