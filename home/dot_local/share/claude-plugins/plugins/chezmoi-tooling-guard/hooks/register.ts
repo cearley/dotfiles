@@ -2,11 +2,13 @@ import type { Register } from 'claude-code';
 import { findUnsafeCandidatePaths } from './bash-write-detection';
 import { chezmoiSourceRoot, homeDir } from './env';
 import { checkManagedPath, type Verdict } from './managed-path';
+import { checkProfileScope } from './profile-scope';
 
-// Entry point: wires the chezmoi-managed-path verdict (managed-path.ts) and
-// the Bash write-detection policy (bash-write-detection.ts) into Edit/Write/
-// Bash tool.check hooks. All chezmoi-domain decisions live in those two
-// modules -- this file only dispatches to them.
+// Entry point: wires the chezmoi-managed-path verdict (managed-path.ts), the
+// Bash write-detection policy (bash-write-detection.ts) and the Bash
+// profile-scope nudge (profile-scope.ts) into Edit/Write/Bash tool.check
+// hooks. All chezmoi-domain decisions live in those modules -- this file
+// only dispatches to them.
 
 // `chezmoi add`/`re-add` on a profile settings.json corrupts its modify_
 // merge script -- caught before the general Bash write-detection pass below.
@@ -42,11 +44,10 @@ export const register: Register = (on) => {
 
     const home = await homeDir($);
     const expanded = command.replaceAll('$HOME', home).replaceAll('${HOME}', home);
-    const candidates = findUnsafeCandidatePaths(expanded, home);
-    if (candidates.length === 0) return next(e);
+    const sourceRoot = await chezmoiSourceRoot($);
 
     // Any denied candidate wins outright; otherwise surface the first "ask".
-    const sourceRoot = await chezmoiSourceRoot($);
+    const candidates = findUnsafeCandidatePaths(expanded, home);
     let askVerdict: Verdict | undefined;
     for (const candidate of candidates) {
       const verdict = await checkManagedPath($, candidate, 'Write', { home, sourceRoot });
@@ -54,6 +55,8 @@ export const register: Register = (on) => {
       if (verdict.decision === 'deny') return verdict;
       askVerdict ??= verdict;
     }
+
+    askVerdict ??= await checkProfileScope($, expanded, sourceRoot);
     return askVerdict ?? next(e);
   }).catch(() => EVAL_FAILURE);
 };

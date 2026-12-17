@@ -521,3 +521,87 @@ test('Bash: a heredoc piped into grep, only mentioning a managed path, is denied
   // something to special-case into an allow.
   expect(result.decision).toBe('deny');
 });
+
+const PACKAGES_YAML = `${SRC}/.chezmoidata/packages.yaml`;
+const GLOBAL_PACKAGES = `
+claude_code:
+  plugins:
+  - 'home-repo@chezmoi-personal'
+  - 'ccenv-profile-guard@chezmoi-personal'
+`;
+
+test('Bash: installing a globally-declared plugin into one named profile is asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install home-repo@chezmoi-personal --scope user` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('personal');
+  expect(result.reason).toContain('home-repo');
+});
+
+test('Bash: uninstalling a globally-declared plugin from one named profile is asked about too', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+});
+
+test("Bash: installing with no profile named (the session's own ambient profile) is left alone", async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: 'claude plugin install home-repo@chezmoi-personal --scope user' },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a for-loop over profiles is already cross-profile-aware and left alone', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `for profile in bedrock work; do CLAUDE_CONFIG_DIR=${HOME}/.claude-$profile claude plugin install home-repo@chezmoi-personal --scope user; done`,
+    },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test("Bash: installing a plugin NOT in packages.yaml's global list into one profile is left alone", async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install project-only-plugin@some-marketplace` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: claude plugin details (read-only) on one named profile is left alone', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin details home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
