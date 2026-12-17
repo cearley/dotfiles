@@ -114,46 +114,44 @@ export async function checkProfileScope($: EngineInterface, command: string, sou
   if (calls.length === 0) return undefined;
   if (namedProfiles(command).size === 0) return undefined; // no profile named anywhere -- ambient profile, nothing to flag
 
-  // Each call's own profile, scoped to its own shell segment only -- a
-  // `CLAUDE_CONFIG_DIR=X` prefix is a one-off assignment for that single
-  // command, not a persisting one, so it belongs to that call's segment
-  // alone. A segment naming 0 or 2+ profiles resolves to no profile here.
-  const callScopes = calls.map((call) => {
-    const segmentStart = segmentStartBefore(command, call.start);
-    const segmentEnd = segmentEndAfter(command, call.start);
-    const profiles = namedProfiles(command.slice(segmentStart, segmentEnd));
-    const profile = profiles.size === 1 ? [...profiles][0] : undefined;
-    return { call, segmentEnd, profile };
-  });
-
-  // 2+ distinct profiles already named across the state-changing calls means
-  // the command already looks deliberately cross-profile -- e.g. three
-  // chained `CLAUDE_CONFIG_DIR=<profile> claude plugin install ...` calls,
-  // one per profile. Exempt the whole command instead of asking per call.
-  const distinctProfiles = new Set(callScopes.map((s) => s.profile).filter((p): p is string => p !== undefined));
-  if (distinctProfiles.size !== 1) return undefined; // none named, or already cross-profile-aware
-
   if (!sourceRoot) return undefined; // can't check packages.yaml for ground truth -- fail quiet, not noisy
   const packagesText = await $.fs.read(`${sourceRoot}/.chezmoidata/packages.yaml`).catch(() => undefined);
   if (packagesText === undefined) return undefined;
   const declaredNames = declaredGlobalPlugins(packagesText);
 
-  // Look up by declared name rather than by shape: finds a bare name with no
-  // `@marketplace` suffix (a valid CLI argument), isn't thrown off by a CLI
-  // flag sitting between the verb and the plugin argument, and is scoped to
-  // the same shell segment as the call it belongs to, so a plugin name
-  // mentioned later in an unrelated segment is never mistaken for the one
-  // this call actually touches.
-  for (const { call, segmentEnd, profile } of callScopes) {
-    if (profile === undefined) continue;
+  // Each call's own profile (scoped to its own shell segment -- a
+  // `CLAUDE_CONFIG_DIR=X` prefix is a one-off assignment for that single
+  // command, not a persisting one, so it belongs to that call's segment
+  // alone; 0 or 2+ named there resolves to no profile) and declared plugin
+  // name. Look up the plugin by declared name rather than by shape: finds a
+  // bare name with no `@marketplace` suffix (a valid CLI argument) and isn't
+  // thrown off by a CLI flag sitting between the verb and the plugin
+  // argument.
+  const callInfo = calls.map((call) => {
+    const segmentStart = segmentStartBefore(command, call.start);
+    const segmentEnd = segmentEndAfter(command, call.start);
+    const profiles = namedProfiles(command.slice(segmentStart, segmentEnd));
+    const profile = profiles.size === 1 ? [...profiles][0] : undefined;
     const afterVerb = command.slice(call.end, segmentEnd);
     const pluginName = declaredNames.find((name) => pluginNamePattern(name).test(afterVerb));
-    if (pluginName) {
-      return {
-        decision: 'ask',
-        reason: `"${pluginName}" is in packages.yaml's global plugins list, installed into every Claude Code profile by chezmoi -- this command names only the "${profile}" profile. Every profile (see claude-tooling.md; uninstall-claude-plugin-everywhere already handles all of them), or just this one on purpose?`,
-      };
-    }
+    return { pluginName, profile };
+  });
+
+  // "Already cross-profile-aware" is per PLUGIN, not per command: 2+ distinct
+  // profiles touching the SAME declared plugin elsewhere in the command (e.g.
+  // three chained `CLAUDE_CONFIG_DIR=<profile> claude plugin install
+  // home-repo` calls, one per profile) exempt that plugin, but an unrelated
+  // plugin touched under a different profile must not also exempt this one --
+  // installing plugin A into "work" and, separately, plugin B (the actually
+  // globally-declared one) into only "personal" is still a real slip on B.
+  for (const { pluginName, profile } of callInfo) {
+    if (pluginName === undefined || profile === undefined) continue;
+    const profilesForThisPlugin = new Set(callInfo.filter((c) => c.pluginName === pluginName && c.profile !== undefined).map((c) => c.profile));
+    if (profilesForThisPlugin.size !== 1) continue; // 2+ profiles already cover this plugin -- deliberate
+    return {
+      decision: 'ask',
+      reason: `"${pluginName}" is in packages.yaml's global plugins list, installed into every Claude Code profile by chezmoi -- this command names only the "${profile}" profile. Every profile (see claude-tooling.md; uninstall-claude-plugin-everywhere already handles all of them), or just this one on purpose?`,
+    };
   }
   return undefined;
 }
