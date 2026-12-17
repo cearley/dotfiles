@@ -5,8 +5,7 @@ import { segmentBoundaries } from './shell-scan';
 // Bash profile-scope nudge: `claude plugin install/uninstall/update/enable/
 // disable <name>[@marketplace]` naming exactly one profile explicitly (via a
 // CLAUDE_CONFIG_DIR assignment) for a plugin packages.yaml's global list
-// declares machine-wide gets an
-// `ask`, never a `deny`: that list is installed into every profile by
+// declares machine-wide gets an `ask`, never a `deny`: that list is installed into every profile by
 // chezmoi's for_each_claude_env script (see claude-tooling.md), so naming one
 // profile explicitly is very likely a slip, not a choice -- but a genuine
 // single-profile exception is real enough that this only asks, it never
@@ -90,6 +89,15 @@ function segmentEndAfter(command: string, index: number): number {
   return command.length;
 }
 
+function segmentStartBefore(command: string, index: number): number {
+  let start = 0;
+  for (const bound of segmentBoundaries(command)) {
+    if (bound > index) break;
+    start = bound;
+  }
+  return start;
+}
+
 // Flanked by anything that isn't itself part of an identifier or the
 // `@marketplace` shape -- not just whitespace/start/end, so a quoted name
 // (`'home-repo@...'`) or one butted directly against a shell separator
@@ -106,6 +114,25 @@ export async function checkProfileScope($: EngineInterface, command: string, sou
   if (calls.length === 0) return undefined;
   if (namedProfiles(command).size === 0) return undefined; // no profile named anywhere -- ambient profile, nothing to flag
 
+  // Each call's own profile, scoped to its own shell segment only -- a
+  // `CLAUDE_CONFIG_DIR=X` prefix is a one-off assignment for that single
+  // command, not a persisting one, so it belongs to that call's segment
+  // alone. A segment naming 0 or 2+ profiles resolves to no profile here.
+  const callScopes = calls.map((call) => {
+    const segmentStart = segmentStartBefore(command, call.start);
+    const segmentEnd = segmentEndAfter(command, call.start);
+    const profiles = namedProfiles(command.slice(segmentStart, segmentEnd));
+    const profile = profiles.size === 1 ? [...profiles][0] : undefined;
+    return { call, segmentEnd, profile };
+  });
+
+  // 2+ distinct profiles already named across the state-changing calls means
+  // the command already looks deliberately cross-profile -- e.g. three
+  // chained `CLAUDE_CONFIG_DIR=<profile> claude plugin install ...` calls,
+  // one per profile. Exempt the whole command instead of asking per call.
+  const distinctProfiles = new Set(callScopes.map((s) => s.profile).filter((p): p is string => p !== undefined));
+  if (distinctProfiles.size !== 1) return undefined; // none named, or already cross-profile-aware
+
   if (!sourceRoot) return undefined; // can't check packages.yaml for ground truth -- fail quiet, not noisy
   const packagesText = await $.fs.read(`${sourceRoot}/.chezmoidata/packages.yaml`).catch(() => undefined);
   if (packagesText === undefined) return undefined;
@@ -117,18 +144,8 @@ export async function checkProfileScope($: EngineInterface, command: string, sou
   // the same shell segment as the call it belongs to, so a plugin name
   // mentioned later in an unrelated segment is never mistaken for the one
   // this call actually touches.
-  for (const call of calls) {
-    const segmentEnd = segmentEndAfter(command, call.start);
-    // Profiles named up through this call's own segment only, not the whole
-    // command -- a profile named in a LATER segment (e.g. a second `claude
-    // plugin` call further along naming a different profile) hasn't happened
-    // yet as far as this call is concerned, and must not inflate the count
-    // into "2+ named, already cross-profile-aware" and suppress the check.
-    // An earlier `export CLAUDE_CONFIG_DIR=...;` still counts, correctly.
-    const profiles = namedProfiles(command.slice(0, segmentEnd));
-    if (profiles.size !== 1) continue; // none named yet, or already cross-profile-aware by this point
-    const [profile] = profiles;
-
+  for (const { call, segmentEnd, profile } of callScopes) {
+    if (profile === undefined) continue;
     const afterVerb = command.slice(call.end, segmentEnd);
     const pluginName = declaredNames.find((name) => pluginNamePattern(name).test(afterVerb));
     if (pluginName) {

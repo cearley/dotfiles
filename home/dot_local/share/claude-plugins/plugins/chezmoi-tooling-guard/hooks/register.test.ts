@@ -822,6 +822,20 @@ test('Bash: a .claude-<name> path with no CLAUDE_CONFIG_DIR assignment (e.g. a c
   expect(result.decision).toBe('allow');
 });
 
+test('Bash: chaining CLAUDE_CONFIG_DIR installs for every profile by hand is already cross-profile-aware and left alone', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-bedrock claude plugin install home-repo@chezmoi-personal && CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install home-repo@chezmoi-personal && CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin install home-repo@chezmoi-personal`,
+    },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
 test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {
   on('tool.check', () => ({ decision: 'allow' }));
   let sourceRootCalls = 0;
