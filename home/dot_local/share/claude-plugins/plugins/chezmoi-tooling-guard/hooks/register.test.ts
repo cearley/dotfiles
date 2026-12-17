@@ -605,3 +605,57 @@ test('Bash: claude plugin details (read-only) on one named profile is left alone
 
   expect(result.decision).toBe('allow');
 });
+
+test('Bash: a flag before the plugin name is still asked about (CLI options come before the plugin arg)', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install --scope user home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+const PACKAGES_YAML_WITH_DECOY = `
+claude_code:
+  skills:
+  - 'not-a-plugin@some-marketplace'
+  plugins:
+  - 'home-repo@chezmoi-personal'
+  - 'ccenv-profile-guard@chezmoi-personal'
+`;
+
+test('Bash: a plugin that only appears in a different, non-plugins @-shaped list is left alone', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: PACKAGES_YAML_WITH_DECOY });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install not-a-plugin@some-marketplace` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {
+  on('tool.check', () => ({ decision: 'allow' }));
+  let sourceRootCalls = 0;
+  on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
+    const [cmd, ...rest] = e.argv;
+    if (cmd === 'printenv' && rest[0] === 'HOME') return run(`${HOME}\n`);
+    if (cmd === 'chezmoi' && rest[0] === 'source-path') {
+      sourceRootCalls++;
+      return run(`${SRC}\n`);
+    }
+    throw new Error(`unexpected argv ${JSON.stringify(e.argv)}`);
+  });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: 'echo hello world' } });
+
+  expect(result.decision).toBe('allow');
+  expect(sourceRootCalls).toBe(0);
+});
