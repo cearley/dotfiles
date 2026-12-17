@@ -46,9 +46,11 @@ export function segmentBoundaries(command: string): number[] {
     }
     if (c === '&') {
       // A lone `&` backgrounds the command before it -- a real boundary --
-      // unless it sits next to a `>` as part of a redirect (`2>&1`, `>&2`,
-      // `&>file`): then it's not an operator at all.
-      if (command[i - 1] !== '>' && command[i + 1] !== '>') bounds.push(i + 1);
+      // unless it sits next to a `>` or `<` as part of a redirect (`2>&1`,
+      // `>&2`, `&>file`, `<&3`, `<&-`): then it's not an operator at all.
+      const prev = command[i - 1];
+      const next = command[i + 1];
+      if (prev !== '>' && prev !== '<' && next !== '>' && next !== '<') bounds.push(i + 1);
       continue;
     }
     if (c === '|' && command[i + 1] === '|') {

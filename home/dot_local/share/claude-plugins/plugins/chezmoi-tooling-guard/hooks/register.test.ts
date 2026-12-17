@@ -203,6 +203,16 @@ test('Bash: a 2>&1 redirect does not get mistaken for the && boundary when scann
   expect(result.decision).toBe('allow');
 });
 
+test('Bash: a 0<&3 input redirect does not get mistaken for the && boundary when scanning for a managed path', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `cat 0<&3 ${target}` } });
+
+  expect(result.decision).toBe('allow');
+});
+
 test('Bash: a heredoc only mentioning a managed path, consumed by cat, is allowed', async ($, on) => {
   const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
   envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
@@ -890,6 +900,20 @@ test('Bash: a backgrounded earlier call does not leak its profile onto a later a
   });
 
   expect(result.decision).toBe('allow');
+});
+
+test('Bash: a 0<&3 input redirect right after a CLAUDE_CONFIG_DIR assignment does not get mistaken for a & boundary', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work 0<&- claude plugin install home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+  expect(result.reason).toContain('work');
 });
 
 test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {
