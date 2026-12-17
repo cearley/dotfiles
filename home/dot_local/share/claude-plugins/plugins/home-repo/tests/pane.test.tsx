@@ -158,13 +158,20 @@ test('the status line counts open agents and open task items, polls, and clears 
   expect(lsCount(w.calls)).toBe(after);
 });
 
-test('a blocked repo agent is called out in the status line, not just buried in the pane', async ($, on) => {
-  const w = engine(on, { env: BEDROCK, hc: [{ address: 't7', name: 'vp-web', parent: 't-home', state: 'live', status: 'blocked' }] });
+test('a blocked repo agent is called out in the status line, not just buried in the pane; one another terminal owns is not', async ($, on) => {
+  const w = engine(on, {
+    env: BEDROCK,
+    hc: [
+      { address: 't7', name: 'vp-web', parent: 't-home', state: 'live', status: 'blocked' },
+      { address: 't8', name: 'vp-gearbox', parent: 't-other', state: 'live', status: 'blocked' },
+    ],
+  });
   await start($);
   await home($, '');
   expect(w.statuses.at(-1)).toBe('home: 1/9 open · 1 waiting on you');
   const ui = await $.ui.mount(PANE);
   expect((await ui.find({ type: 'Text', text: /^web / }))?.text).toMatch(/^web\s+open t7 blocked$/);
+  expect((await ui.find({ type: 'Text', text: /^gearbox / }))?.text).toMatch(/^gearbox\s+elsewhere t8 blocked$/);
   await ui.unmount();
 });
 

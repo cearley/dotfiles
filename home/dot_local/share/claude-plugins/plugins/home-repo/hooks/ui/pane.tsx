@@ -39,7 +39,7 @@ export function drawPane({ Box, Text }: Ui, v: HomeView | null): RenderElement {
         Sub-agents {v.noTerminal ? '?' : (v.open ?? '?')}/{v.repos.length} open{v.open === null ? ` (${v.transport} ls failed)` : ''}
       </Text>
       {v.repos.map((r) => (
-        <Text color={needsAttention(r) ? 'error' : undefined} dimColor={!needsAttention(r) && r.agent === 'closed'} wrap="truncate-end">
+        <Text color={needsAttention(r) ? 'error' : undefined} dimColor={r.agent === 'closed'} wrap="truncate-end">
           {r.repo.padEnd(width)} {r.agent}
           {r.status ? ` ${r.status}` : ''}
         </Text>
