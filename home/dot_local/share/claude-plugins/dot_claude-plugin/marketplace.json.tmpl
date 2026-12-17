@@ -44,8 +44,12 @@
     },
     {
       "name": "home-repo",
-      "source": "./plugins/home-repo",
-      "description": "Makes any repo a home repo: a .claude/home.json manifest names the repos it coordinates, and /home opens them as hc sub-agents, Herdr spaces or added directories. Installed machine-wide via packages.yaml's global plugins list, so its child role loads in every repo session."
+      "description": "Makes any repo a home repo: a .claude/home.json manifest names the repos it coordinates, and /home opens them as hc sub-agents, Herdr spaces or added directories. Installed machine-wide via packages.yaml's global plugins list, so its child role loads in every repo session. Authored and owned by the separate home-repo project; this entry only drives installation. From cearley/home-repo.",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/cearley/home-repo.git",
+        "sha": "4b2ab4353ecf0b732b273712a6f2aca51fe13901"
+      }
     },
     {
       "name": "ccenv-profile-guard",
