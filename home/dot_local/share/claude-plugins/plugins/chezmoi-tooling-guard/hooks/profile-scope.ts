@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code';
 import { escapeRe } from './env';
+import { segmentBoundaries } from './shell-scan';
 
 // Bash profile-scope nudge: `claude plugin install/uninstall/update/enable/
 // disable <name>[@marketplace]` naming exactly one profile explicitly (via a
@@ -68,12 +69,42 @@ function declaredGlobalPlugins(packagesText: string): string[] {
   return names;
 }
 
+// Every `claude plugin <verb>` occurrence in the command, not just the
+// first -- a read-only call earlier in a compound command (`claude plugin
+// list; ... claude plugin uninstall ...`) must not hide a real one later.
+// Builds its own regex instance per call so the shared `g`-less
+// CLAUDE_PLUGIN_CMD (used elsewhere via plain .test()) never gets a mutated
+// lastIndex from this.
+function claudePluginCalls(command: string): Array<{ verb: string; start: number; end: number }> {
+  const re = /\bclaude\s+plugins?\s+(\S+)/g;
+  const calls: Array<{ verb: string; start: number; end: number }> = [];
+  let m: RegExpExecArray | null = re.exec(command);
+  while (m) {
+    calls.push({ verb: m[1], start: m.index, end: m.index + m[0].length });
+    m = re.exec(command);
+  }
+  return calls;
+}
+
+function segmentEndAfter(command: string, index: number): number {
+  for (const bound of segmentBoundaries(command)) if (bound > index) return bound;
+  return command.length;
+}
+
+// Flanked by anything that isn't itself part of an identifier or the
+// `@marketplace` shape -- not just whitespace/start/end, so a quoted name
+// (`'home-repo@...'`) or one butted directly against a shell separator
+// (`home-repo@...&&`) still counts as a match, not just a space-delimited
+// token.
+function pluginNamePattern(name: string): RegExp {
+  return new RegExp(`(?<![\\w@.-])${escapeRe(name)}(?:@[\\w-]+)?(?![\\w@.-])`);
+}
+
 export async function checkProfileScope($: EngineInterface, command: string, sourceRoot: string | undefined): Promise<ScopeVerdict | undefined> {
-  const match = CLAUDE_PLUGIN_CMD.exec(command);
-  if (!match) return undefined;
-  const [, verb] = match;
-  if (!STATE_CHANGING_VERBS.has(verb)) return undefined;
   if (PROFILE_LOOP.test(command)) return undefined;
+
+  const calls = claudePluginCalls(command).filter((c) => STATE_CHANGING_VERBS.has(c.verb));
+  if (calls.length === 0) return undefined;
 
   const profiles = namedProfiles(command);
   if (profiles.size !== 1) return undefined; // none named (ambient profile) or 2+ (already cross-profile-aware)
@@ -82,18 +113,25 @@ export async function checkProfileScope($: EngineInterface, command: string, sou
   if (!sourceRoot) return undefined; // can't check packages.yaml for ground truth -- fail quiet, not noisy
   const packagesText = await $.fs.read(`${sourceRoot}/.chezmoidata/packages.yaml`).catch(() => undefined);
   if (packagesText === undefined) return undefined;
+  const declaredNames = declaredGlobalPlugins(packagesText);
 
   // Look up by declared name rather than by shape: finds a bare name with no
-  // `@marketplace` suffix (a valid CLI argument), and isn't thrown off by a
-  // CLI flag sitting between the verb and the plugin argument.
-  const afterVerb = command.slice(match.index + match[0].length);
-  const pluginName = declaredGlobalPlugins(packagesText).find((name) => new RegExp(`(?:^|\\s)${escapeRe(name)}(?:@[\\w-]+)?(?:\\s|$)`).test(afterVerb));
-  if (!pluginName) return undefined;
-
-  return {
-    decision: 'ask',
-    reason: `"${pluginName}" is in packages.yaml's global plugins list, installed into every Claude Code profile by chezmoi -- this command names only the "${profile}" profile. Every profile (see claude-tooling.md; uninstall-claude-plugin-everywhere already handles all of them), or just this one on purpose?`,
-  };
+  // `@marketplace` suffix (a valid CLI argument), isn't thrown off by a CLI
+  // flag sitting between the verb and the plugin argument, and is scoped to
+  // the same shell segment as the call it belongs to, so a plugin name
+  // mentioned later in an unrelated segment is never mistaken for the one
+  // this call actually touches.
+  for (const call of calls) {
+    const afterVerb = command.slice(call.end, segmentEndAfter(command, call.start));
+    const pluginName = declaredNames.find((name) => pluginNamePattern(name).test(afterVerb));
+    if (pluginName) {
+      return {
+        decision: 'ask',
+        reason: `"${pluginName}" is in packages.yaml's global plugins list, installed into every Claude Code profile by chezmoi -- this command names only the "${profile}" profile. Every profile (see claude-tooling.md; uninstall-claude-plugin-everywhere already handles all of them), or just this one on purpose?`,
+      };
+    }
+  }
+  return undefined;
 }
 
 // Cheap, synchronous pre-check so register.ts can decide whether a Bash

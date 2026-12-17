@@ -693,6 +693,61 @@ test('Bash: a sibling @-shaped list right after plugins: (not last in the file) 
   expect(result.decision).toBe('allow');
 });
 
+test('Bash: a plugin name wrapped in quotes is still asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall 'home-repo@chezmoi-personal'` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+test('Bash: a plugin name butted directly against && with no space is still asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install home-repo@chezmoi-personal&& echo ok` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+test('Bash: a later state-changing claude plugin call is checked even when an earlier one is read-only', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `claude plugin list; CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+test('Bash: a plugin name mentioned later in an unrelated shell segment is not mistaken for the one actually installed', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install ccenv-profile-guard@chezmoi-personal && grep home-repo notes.md`,
+    },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('ccenv-profile-guard');
+  expect(result.reason).not.toContain('"home-repo"');
+});
+
 test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {
   on('tool.check', () => ({ decision: 'allow' }));
   let sourceRootCalls = 0;
