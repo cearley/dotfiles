@@ -16,7 +16,13 @@ import { segmentBoundaries } from './shell-scan';
 
 const STATE_CHANGING_VERBS = new Set(['install', 'i', 'uninstall', 'remove', 'update', 'enable', 'disable']);
 const CLAUDE_PLUGIN_CMD = /\bclaude\s+plugins?\s+(\S+)/;
-const NAMED_PROFILE = /\.claude-([a-zA-Z0-9][\w-]*)\b/g;
+// Excludes `.claude-plugin` specifically: every plugin (this one included)
+// deploys a `.claude-plugin/` manifest folder, which is not a profile --
+// without the exclusion, a path through one in the same command as a real
+// `CLAUDE_CONFIG_DIR=...` assignment reads as two profiles named (skipping
+// the check), and a path through one with no real profile named reads as a
+// nonexistent "plugin" profile.
+const NAMED_PROFILE = /\.claude-(?!plugin\b)([a-zA-Z0-9][\w-]*)\b/g;
 // A `for ... in ...` loop already means the command is deliberately iterating
 // profiles itself -- the same shape `uninstall-claude-plugin-everywhere` and
 // this script's own chezmoi-apply plugin-install loop both use. Checked
@@ -76,14 +82,7 @@ function declaredGlobalPlugins(packagesText: string): string[] {
 // CLAUDE_PLUGIN_CMD (used elsewhere via plain .test()) never gets a mutated
 // lastIndex from this.
 function claudePluginCalls(command: string): Array<{ verb: string; start: number; end: number }> {
-  const re = /\bclaude\s+plugins?\s+(\S+)/g;
-  const calls: Array<{ verb: string; start: number; end: number }> = [];
-  let m: RegExpExecArray | null = re.exec(command);
-  while (m) {
-    calls.push({ verb: m[1], start: m.index, end: m.index + m[0].length });
-    m = re.exec(command);
-  }
-  return calls;
+  return [...command.matchAll(/\bclaude\s+plugins?\s+(\S+)/g)].map((m) => ({ verb: m[1], start: m.index, end: m.index + m[0].length }));
 }
 
 function segmentEndAfter(command: string, index: number): number {
