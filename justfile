@@ -59,6 +59,11 @@ test-ts plugin=ts_plugin: (install-ts plugin)
 # Typecheck, lint, format-check, dead-code/duplication-check and test one TS plugin (defaults to chezmoi-tooling-guard)
 lint-ts plugin=ts_plugin: (typecheck-ts plugin) (biome-lint-ts plugin) (format-check-ts plugin) (knip-ts plugin) (jscpd-ts plugin) (test-ts plugin)
 
+# Same as lint-ts but skips typecheck-ts: for CI, which has no ambient claude-code
+# .d.ts (see each plugin's types/ .gitignore comment for why -- it's written only
+# by loading the plugin in an interactive Claude Code session, which CI can't do)
+lint-ts-ci plugin=ts_plugin: (biome-lint-ts plugin) (format-check-ts plugin) (knip-ts plugin) (jscpd-ts plugin) (test-ts plugin)
+
 # lint-ts for every TS plugin (what `just lint` runs)
 lint-ts-all:
     @rc=0; for p in {{ ts_plugins }}; do just lint-ts "$p" || rc=1; done; exit $rc
