@@ -8,10 +8,5 @@
     "complexity": {
       "count": 1
     }
-  },
-  "hooks/shell-scan.ts": {
-    "complexity": {
-      "count": 2
-    }
   }
 }

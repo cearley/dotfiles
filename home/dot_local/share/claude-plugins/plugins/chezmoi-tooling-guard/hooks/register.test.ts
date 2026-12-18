@@ -213,6 +213,20 @@ test('Bash: a 0<&3 input redirect does not get mistaken for the && boundary when
   expect(result.decision).toBe('allow');
 });
 
+test('Bash: a closing double quote right after an escaped backslash still closes the string', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  // `\\` is one escaped backslash, not an escaped quote -- the `"` right
+  // after it is a real, unescaped close. A naive "only look one char back"
+  // rule would misjudge it as still escaped and swallow the rest of the
+  // command as if it were inside a string.
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `echo "a\\\\" && cat ${target}` } });
+
+  expect(result.decision).toBe('allow');
+});
+
 test('Bash: a cp onto a managed path after a backgrounded earlier command (lone &) is still denied', async ($, on) => {
   const target = `${HOME}/.claude/rules/global-preferences.md`;
   envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });

@@ -8,95 +8,38 @@ export function leadingVerb(segment: string): string | undefined {
   return m?.[1]?.split('/').pop();
 }
 
+// Quoted spans, same length, so the regexes below never mistake a separator
+// inside a string for a real operator. An unquoted opening `'`/`"` with no
+// matching close swallows to end-of-string, same as a real shell would stall
+// waiting for the rest of the string -- never treated as if the quote never
+// opened. A `"` is closed only after an unescaped position (`\\.` consumes an
+// escaped char, including an escaped backslash, as one unit, so `\\"` closes
+// on the real quote rather than treating it as escaped).
+const QUOTED_SPAN = /'[^']*(?:'|$)|"(?:[^"\\]|\\.)*(?:"|$)/g;
+
+function maskQuotes(command: string): string {
+  return command.replace(QUOTED_SPAN, (q) => 'Q'.repeat(q.length));
+}
+
 // Boundary offsets (not shell-exact -- a heuristic, not a parser): every point
 // right after an unquoted `;`, newline, `&&`, `||`, lone `|`, or lone `&`
-// (the background operator). Known limits: no `$(...)`/backtick *parsing*
-// (presence detection only, see `hasUnclosedSubshellOrBacktick`), no
-// POSIX-correct quote-escape tracking.
+// (the background operator, excluded when adjacent to `<`/`>` as part of a
+// redirect like `2>&1`, `>&2`, `&>file`, `<&3`, `<&-`). Known limits: no
+// `$(...)`/backtick *parsing* (presence detection only, see
+// `hasUnclosedSubshellOrBacktick`), no POSIX-correct quote-escape tracking.
+const BOUNDARY_OPERATOR = /;|\n|&&|\|\|?|(?<![<>])&(?![<>])/g;
+
 export function segmentBoundaries(command: string): number[] {
   const bounds = [0];
-  let inSingle = false;
-  let inDouble = false;
-  for (let i = 0; i < command.length; i++) {
-    const c = command[i];
-    if (inSingle) {
-      if (c === "'") inSingle = false;
-      continue;
-    }
-    if (inDouble) {
-      if (c === '"' && command[i - 1] !== '\\') inDouble = false;
-      continue;
-    }
-    if (c === "'") {
-      inSingle = true;
-      continue;
-    }
-    if (c === '"') {
-      inDouble = true;
-      continue;
-    }
-    if (c === ';' || c === '\n') {
-      bounds.push(i + 1);
-      continue;
-    }
-    if (c === '&' && command[i + 1] === '&') {
-      bounds.push(i + 2);
-      i++;
-      continue;
-    }
-    if (c === '&') {
-      // A lone `&` backgrounds the command before it -- a real boundary --
-      // unless it sits next to a `>` or `<` as part of a redirect (`2>&1`,
-      // `>&2`, `&>file`, `<&3`, `<&-`): then it's not an operator at all.
-      const prev = command[i - 1];
-      const next = command[i + 1];
-      if (prev !== '>' && prev !== '<' && next !== '>' && next !== '<') bounds.push(i + 1);
-      continue;
-    }
-    if (c === '|' && command[i + 1] === '|') {
-      bounds.push(i + 2);
-      i++;
-      continue;
-    }
-    if (c === '|') {
-      bounds.push(i + 1);
-      continue;
-    }
-  }
+  for (const m of maskQuotes(command).matchAll(BOUNDARY_OPERATOR)) bounds.push((m.index ?? 0) + m[0].length);
   return bounds;
 }
 
 // True for a genuine unquoted `|` (not `||`, not inside a quoted string) --
-// a lighter sibling of segmentBoundaries' quote tracking, scoped to one
-// substring rather than the whole command.
+// a lighter sibling of segmentBoundaries, scoped to one substring rather than
+// the whole command.
 export function hasUnquotedPipe(text: string): boolean {
-  let inSingle = false;
-  let inDouble = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inSingle) {
-      if (c === "'") inSingle = false;
-      continue;
-    }
-    if (inDouble) {
-      if (c === '"' && text[i - 1] !== '\\') inDouble = false;
-      continue;
-    }
-    if (c === "'") {
-      inSingle = true;
-      continue;
-    }
-    if (c === '"') {
-      inDouble = true;
-      continue;
-    }
-    if (c === '|' && text[i + 1] === '|') {
-      i++;
-      continue;
-    } // `||` isn't a pipe
-    if (c === '|') return true;
-  }
-  return false;
+  return [...maskQuotes(text).matchAll(/\|\|?/g)].some((m) => m[0].length === 1);
 }
 
 // A candidate inside an unterminated $(...) or an open backtick span is judged
