@@ -74,6 +74,9 @@ function declaredGlobalPlugins(packagesText: string): string[] {
   const lines = packagesText.split('\n');
   const keyIndex = lines.findIndex((line) => /^(\s*)plugins:\s*(#.*)?$/.test(line));
   if (keyIndex === -1) return [];
+  // `\s*` matches zero occurrences too, so this regex always matches -- the
+  // assertion can't actually fail, Biome just can't prove that statically.
+  // biome-ignore lint/style/noNonNullAssertion: always matches, see above
   const indentLen = /^(\s*)/.exec(lines[keyIndex])![1].length;
   const names: string[] = [];
   for (let i = keyIndex + 1; i < lines.length; i++) {

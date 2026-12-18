@@ -1,7 +1,25 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "assist": { "enabled": false },
-  "linter": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": { "level": "error", "options": { "maxAllowedComplexity": 15 } },
+        "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 100, "skipBlankLines": true } }
+      },
+      "style": {
+        "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 100, "skipBlankLines": true } }
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["hooks/**/*.test.ts"],
+      "linter": { "enabled": false }
+    }
+  ],
   "formatter": {
     "indentStyle": "space",
     "indentWidth": 2,
