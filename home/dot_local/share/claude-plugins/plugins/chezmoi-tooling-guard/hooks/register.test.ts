@@ -54,7 +54,13 @@ test('Write of a managed settings.json is always denied', async ($, on) => {
 test('Edit of settings.json touching a managed key is denied', async ($, on) => {
   const target = `${HOME}/.claude-work/settings.json`;
   envMocks(on, { [target]: `${SRC}/dot_claude-work/.claude-settings.json` });
-  fsMocks(on, { [target]: JSON.stringify({ permissions: { ask: ['Bash(git push *)'] }, other: 1 }) });
+  fsMocks(on, {
+    [target]: JSON.stringify({
+      permissions: { ask: ['Bash(git push *)'] },
+      other: 1,
+      _chezmoiManaged: JSON.stringify({ permissions: {} }),
+    }),
+  });
 
   const result = await $.tool.check({
     tool: 'Edit',
@@ -67,7 +73,13 @@ test('Edit of settings.json touching a managed key is denied', async ($, on) => 
 test('Edit of settings.json touching an unmanaged key is left alone', async ($, on) => {
   const target = `${HOME}/.claude-work/settings.json`;
   envMocks(on, { [target]: `${SRC}/dot_claude-work/.claude-settings.json` });
-  fsMocks(on, { [target]: JSON.stringify({ permissions: {}, other: { foo: 1 } }) });
+  fsMocks(on, {
+    [target]: JSON.stringify({
+      permissions: {},
+      other: { foo: 1 },
+      _chezmoiManaged: JSON.stringify({ permissions: {} }),
+    }),
+  });
 
   const result = await $.tool.check({
     tool: 'Edit',
@@ -75,6 +87,29 @@ test('Edit of settings.json touching an unmanaged key is left alone', async ($, 
   });
 
   expect(result.decision).toBe('allow');
+});
+
+test('Edit of settings.json touching a key the live _chezmoiManaged ledger names (not the old hardcoded list) is denied', async ($, on) => {
+  // Regression test for the drift bug: `env` was never in the old hardcoded
+  // MANAGED_KEYS constant, so an Edit here used to go through unnoticed and
+  // get silently reverted on the next chezmoi apply.
+  const target = `${HOME}/.claude-work/settings.json`;
+  envMocks(on, { [target]: `${SRC}/dot_claude-work/.claude-settings.json` });
+  fsMocks(on, {
+    [target]: JSON.stringify({
+      env: { FOO: 'bar' },
+      other: 1,
+      _chezmoiManaged: JSON.stringify({ env: { FOO: 'bar' } }),
+    }),
+  });
+
+  const result = await $.tool.check({
+    tool: 'Edit',
+    input: { file_path: target, old_string: '"env"', new_string: '"env2"' },
+  });
+
+  expect(result.decision).toBe('deny');
+  expect(result.reason).toContain('env');
 });
 
 test('Edit of an unmanaged file is left alone', async ($, on) => {
@@ -143,11 +178,15 @@ test('Bash: a read-only chezmoi command near managed settings.json still denies 
 
   // Not the add rule, but it IS a scanned candidate path into a managed
   // settings.json -- Bash has no old_string/new_string to key-filter
-  // against, so every Bash candidate into a managed settings.json takes the
-  // Write tier's blanket deny, same as the bash hook this replaces (a known,
-  // documented simplification there too: any Bash mutation shape near a
-  // managed settings.json denies outright, read intent or not).
+  // against, so every Bash candidate into a managed settings.json denies
+  // outright, same as the bash hook this replaces (a known, documented
+  // simplification there too: any Bash mutation shape near a managed
+  // settings.json denies outright, read intent or not).
   expect(result.decision).toBe('deny');
+  // The message must not claim this is a full overwrite -- Bash can't prove
+  // that; it only knows it couldn't clear this candidate as a safe read.
+  expect(result.reason).not.toContain('full overwrite');
+  expect(result.reason).toContain("can't be proven read-only");
 });
 
 test('Bash: read-only execution of a managed script is allowed', async ($, on) => {
@@ -926,6 +965,23 @@ test('Bash: a backslash line continuation between the verb and the plugin name i
   expect(result.decision).toBe('ask');
   expect(result.reason).toContain('home-repo');
   expect(result.reason).toContain('work');
+});
+
+test('HOME unresolved (empty printenv output) fails safe to "ask", not a silent allow', async ($, on) => {
+  // Every inScope regex is anchored on `home`; an empty/relative HOME would
+  // otherwise make every path fall out of scope and silently allow instead
+  // of asking.
+  on('tool.check', () => ({ decision: 'allow' }));
+  on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
+    const [cmd, ...rest] = e.argv;
+    if (cmd === 'printenv' && rest[0] === 'HOME') return run('');
+    throw new Error(`unexpected argv ${JSON.stringify(e.argv)}`);
+  });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Write', input: { file_path: `${HOME}/.claude/settings.json` } });
+
+  expect(result.decision).toBe('ask');
 });
 
 test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {
