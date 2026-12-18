@@ -213,6 +213,20 @@ test('Bash: a 0<&3 input redirect does not get mistaken for the && boundary when
   expect(result.decision).toBe('allow');
 });
 
+test('Bash: a cp onto a managed path after a backgrounded earlier command (lone &) is still denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  // Without treating a lone `&` as a segment boundary, the leading verb
+  // lookup for the `cp` candidate below would read back to this backgrounded
+  // `cat`'s own leading verb instead of `cp`'s -- misjudging a real write as
+  // a safe read and letting it through.
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `cat /dev/null & cp /tmp/in.md ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
 test('Bash: a heredoc only mentioning a managed path, consumed by cat, is allowed', async ($, on) => {
   const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
   envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });

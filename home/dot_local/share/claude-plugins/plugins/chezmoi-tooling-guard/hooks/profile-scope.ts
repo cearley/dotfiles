@@ -18,16 +18,16 @@ import { escapeRe } from './env';
 // lone `|` -- what a hand-typed chain realistically uses -- is enough.
 // shortcut: a lone `&` and redirect forms (`2>&1`, `0<&3`) aren't recognized
 // as boundaries; no real automation or doc here backgrounds a `claude
-// plugin` call, so this is accepted, not a gap to close.
+// plugin` call, so this is accepted, not a gap to close. Unlike
+// shell-scan.ts's version, this doesn't mask quoted spans first either: the
+// only values ever read across a boundary -- a CLAUDE_CONFIG_DIR path, a
+// plugin@marketplace name -- never contain `;`/`&&`/`||`/`|`/newline
+// themselves, quoted or not.
 const BOUNDARY_OPERATOR = /;|\n|&&|\|\|?/g;
-const QUOTED_SPAN = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
 
 function segmentBoundaries(command: string): number[] {
-  // Quoted spans replaced with same-length placeholders first, so the regex
-  // above never mistakes a separator inside a string for a real operator.
-  const masked = command.replace(QUOTED_SPAN, (q) => 'Q'.repeat(q.length));
   const bounds = [0];
-  for (const m of masked.matchAll(BOUNDARY_OPERATOR)) bounds.push((m.index ?? 0) + m[0].length);
+  for (const m of command.matchAll(BOUNDARY_OPERATOR)) bounds.push((m.index ?? 0) + m[0].length);
   return bounds;
 }
 
