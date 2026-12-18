@@ -138,6 +138,38 @@ jobs:
           fi
           exit "$status"
 
+  ts_plugin_lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@main
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: extractions/setup-just@v4
+
+      - name: Install the claude CLI
+        shell: bash
+        run: |
+          # Native installer (not npm): no Node.js requirement, and it keeps
+          # itself updated the same way a local dev machine's claude CLI does,
+          # so this step is intentionally left unpinned to a version. It
+          # places a symlink under ~/.local/bin, which this runner's PATH
+          # doesn't include by default -- add it explicitly.
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Verify claude CLI is on PATH
+        run: claude --version
+
+      - name: just lint-ts (chezmoi-tooling-guard)
+        run: |
+          # `claude plugin test .` (part of lint-ts) needs no credentials --
+          # confirmed by running it with ANTHROPIC_API_KEY/CLAUDE_CODE_OAUTH_TOKEN
+          # unset and a nonexistent HOME: it still passed all tests, since it
+          # runs the mod's hooks against a mocked tool-call interface, never a
+          # real model. No secret is added to this job on purpose.
+          just lint-ts
+
   test_remote_install:
     runs-on: macos-latest
     steps:
