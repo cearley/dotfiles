@@ -1,4 +1,4 @@
-import { hasUnclosedSubshellOrBacktick, hasUnquotedPipe, leadingVerb, segmentBoundaries } from './shell-scan';
+import { hasUnclosedSubshellOrBacktick, hasUnquotedPipe, leadingVerb, segmentBoundaries, segmentEndAfter, segmentStartBefore } from './shell-scan';
 
 // Bash write-detection policy: does this command write to a `.claude*`-looking
 // path it shouldn't? Combines shell-scan.ts's generic parsing primitives with
@@ -31,11 +31,7 @@ const UNSAFE_FIND_FLAGS = /(^|\s)-(?:delete|exec|execdir|ok|okdir|fprint|fprintf
 // at `matchStart`. Everything else, including an unrecognized verb, returns
 // false and keeps today's deny: fail closed, not fail open.
 function isSafeReadOrExec(command: string, bounds: number[], matchStart: number): boolean {
-  let segStart = 0;
-  for (const b of bounds) {
-    if (b <= matchStart) segStart = b;
-    else break;
-  }
+  const segStart = segmentStartBefore(bounds, matchStart);
   const before = command.slice(segStart, matchStart);
   if (REDIRECT_BEFORE.test(before)) return false;
   if (hasUnclosedSubshellOrBacktick(before)) return false;
@@ -43,13 +39,7 @@ function isSafeReadOrExec(command: string, bounds: number[], matchStart: number)
   if (!verb) return false;
   if (READ_VERBS.has(verb)) return true;
   if (verb === 'find') {
-    let segEnd = command.length;
-    for (const b of bounds) {
-      if (b > matchStart) {
-        segEnd = b;
-        break;
-      }
-    }
+    const segEnd = segmentEndAfter(bounds, matchStart, command.length);
     const whole = command.slice(segStart, segEnd);
     return !UNSAFE_FIND_FLAGS.test(whole);
   }
@@ -67,11 +57,7 @@ function inlineCodeSpans(command: string, bounds: number[]): { start: number; en
   const spans: { start: number; end: number; hasWriteIndicator: boolean }[] = [];
   for (const m of command.matchAll(INLINE_CODE_ARG)) {
     const flagStart = m.index ?? 0;
-    let segStart = 0;
-    for (const b of bounds) {
-      if (b <= flagStart) segStart = b;
-      else break;
-    }
+    const segStart = segmentStartBefore(bounds, flagStart);
     const verb = leadingVerb(command.slice(segStart, flagStart));
     if (!verb || !INLINE_INTERPRETER_VERBS.has(verb)) continue;
     const code = m[1] ?? m[2] ?? '';
@@ -90,12 +76,7 @@ function stripSafeHeredocBodies(command: string): string {
   const heredocRe = /<<-?\s*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n([\s\S]*?)\n[ \t]*\2(?=\s|$)/g;
   return command.replace(heredocRe, (full, _q, _delim, body, matchOffset: number) => {
     const opIdx = matchOffset + full.indexOf('<<');
-    const bounds = segmentBoundaries(command);
-    let segStart = 0;
-    for (const b of bounds) {
-      if (b <= opIdx) segStart = b;
-      else break;
-    }
+    const segStart = segmentStartBefore(segmentBoundaries(command), opIdx);
     const preHeredoc = command.slice(segStart, opIdx);
     const verb = leadingVerb(preHeredoc);
     if (!verb || !SAFE_HEREDOC_CONSUMER_VERBS.has(verb)) return full;
