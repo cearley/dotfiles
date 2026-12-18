@@ -1,0 +1,7 @@
+{
+  "threshold": 0,
+  "path": ["hooks"],
+  "ignore": ["**/*.test.ts", "**/node_modules/**"],
+  "reporters": ["console"],
+  "absolute": true
+}

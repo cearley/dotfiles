@@ -70,6 +70,7 @@ export const register: Register = (on) => {
     }
 
     const home = await homeDir($);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal shell syntax to match against, not a forgotten interpolation
     const expanded = command.replaceAll('$HOME', home).replaceAll('${HOME}', home);
     const verdict = await bashVerdict($, expanded, home);
     return verdict ?? next(e);

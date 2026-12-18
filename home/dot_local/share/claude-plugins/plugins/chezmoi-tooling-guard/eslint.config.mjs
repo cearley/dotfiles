@@ -14,9 +14,11 @@ export default [
       '@typescript-eslint': tsPlugin,
     },
     rules: {
+      // complexity and max-lines moved to biome.json's noExcessiveCognitiveComplexity
+      // and noExcessiveLinesPerFunction/File -- cognitive complexity scores nesting
+      // more accurately than this rule's cyclomatic count, and biome's formatter
+      // already runs on every file, so one tool now owns both checks.
       ...tsPlugin.configs.recommended.rules,
-      complexity: ['error', 10],
-      'max-lines': ['error', { max: 100, skipComments: true, skipBlankLines: true }],
     },
   },
 ];

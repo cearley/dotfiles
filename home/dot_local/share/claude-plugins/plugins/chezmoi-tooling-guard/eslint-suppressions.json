@@ -1,12 +1,2 @@
 {
-  "hooks/bash-write-detection.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "hooks/managed-path.ts": {
-    "complexity": {
-      "count": 1
-    }
-  }
 }
