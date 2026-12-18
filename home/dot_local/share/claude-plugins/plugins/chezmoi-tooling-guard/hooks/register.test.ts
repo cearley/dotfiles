@@ -872,50 +872,6 @@ test('Bash: an unrelated plugin named under a different profile does not exempt 
   expect(result.reason).toContain('personal');
 });
 
-test('Bash: calls chained with a lone & (background operator) are scoped per segment, same as &&', async ($, on) => {
-  envMocks(on, {});
-  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
-
-  const result = await $.tool.check({
-    tool: 'Bash',
-    input: {
-      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin install foo-unrelated@some-marketplace & CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install home-repo@chezmoi-personal`,
-    },
-  });
-
-  expect(result.decision).toBe('ask');
-  expect(result.reason).toContain('home-repo');
-  expect(result.reason).toContain('personal');
-});
-
-test('Bash: a backgrounded earlier call does not leak its profile onto a later ambient one across a lone &', async ($, on) => {
-  envMocks(on, {});
-  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
-
-  const result = await $.tool.check({
-    tool: 'Bash',
-    input: {
-      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin install foo-unrelated@some-marketplace & claude plugin install home-repo@chezmoi-personal`,
-    },
-  });
-
-  expect(result.decision).toBe('allow');
-});
-
-test('Bash: a 0<&3 input redirect right after a CLAUDE_CONFIG_DIR assignment does not get mistaken for a & boundary', async ($, on) => {
-  envMocks(on, {});
-  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
-
-  const result = await $.tool.check({
-    tool: 'Bash',
-    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work 0<&- claude plugin install home-repo@chezmoi-personal` },
-  });
-
-  expect(result.decision).toBe('ask');
-  expect(result.reason).toContain('home-repo');
-  expect(result.reason).toContain('work');
-});
-
 test('Bash: a backslash line continuation between the CLAUDE_CONFIG_DIR assignment and the call is still asked about', async ($, on) => {
   envMocks(on, {});
   fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });

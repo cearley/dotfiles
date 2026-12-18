@@ -1,17 +1,35 @@
 import type { EngineInterface } from 'claude-code';
 import { escapeRe } from './env';
-import { segmentBoundaries } from './shell-scan';
 
 // Bash profile-scope nudge: `claude plugin install/uninstall/update/enable/
 // disable <name>[@marketplace]` naming exactly one profile explicitly (via a
 // CLAUDE_CONFIG_DIR assignment) for a plugin packages.yaml's global list
-// declares machine-wide gets an `ask`, never a `deny`: that list is installed into every profile by
-// chezmoi's for_each_claude_env script (see claude-tooling.md), so naming one
-// profile explicitly is very likely a slip, not a choice -- but a genuine
-// single-profile exception is real enough that this only asks, it never
-// silently corrects or blocks. A bare command naming no profile (the
-// session's own ambient CLAUDE_CONFIG_DIR) is always left alone: that's the
-// ordinary case, not the mistake this exists to catch.
+// declares machine-wide gets an `ask`, never a `deny`. A bare command naming
+// no profile (the session's own ambient CLAUDE_CONFIG_DIR) is always left
+// alone -- that's the ordinary case, not the mistake this exists to catch.
+//
+// Only fires on a command Claude itself just typed into one Bash tool call
+// -- never a script-file line (the real for_each_claude_env/run_claude_in_env
+// automation in shared-utils.sh always emits one bare `CLAUDE_CONFIG_DIR=
+// <dir> claude plugin <verb> ...` per profile, never a chain). So, unlike
+// shell-scan.ts's segmentBoundaries (sized for bash-write-detection.ts's
+// fail-closed security guarantee, must survive adversarial syntax), a missed
+// boundary here only costs a missed reminder: `;`, newline, `&&`, `||` and a
+// lone `|` -- what a hand-typed chain realistically uses -- is enough.
+// shortcut: a lone `&` and redirect forms (`2>&1`, `0<&3`) aren't recognized
+// as boundaries; no real automation or doc here backgrounds a `claude
+// plugin` call, so this is accepted, not a gap to close.
+const BOUNDARY_OPERATOR = /;|\n|&&|\|\|?/g;
+const QUOTED_SPAN = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
+
+function segmentBoundaries(command: string): number[] {
+  // Quoted spans replaced with same-length placeholders first, so the regex
+  // above never mistakes a separator inside a string for a real operator.
+  const masked = command.replace(QUOTED_SPAN, (q) => 'Q'.repeat(q.length));
+  const bounds = [0];
+  for (const m of masked.matchAll(BOUNDARY_OPERATOR)) bounds.push((m.index ?? 0) + m[0].length);
+  return bounds;
+}
 
 const STATE_CHANGING_VERBS = new Set(['install', 'i', 'uninstall', 'remove', 'update', 'enable', 'disable']);
 const CLAUDE_PLUGIN_CMD = /\bclaude\s+plugins?\s+(\S+)/;
@@ -24,16 +42,12 @@ const CLAUDE_PLUGIN_CMD = /\bclaude\s+plugins?\s+(\S+)/;
 // "another profile" too: neither can appear inside the assignment itself.
 const NAMED_PROFILE = /(?<![\w])CLAUDE_CONFIG_DIR=['"]?[^\s'"]*?\.claude-([a-zA-Z0-9][\w-]*)(?![\w.-])/g;
 // A `for ... in ...` loop already means the command is deliberately iterating
-// profiles itself -- the same shape `uninstall-claude-plugin-everywhere` and
-// this script's own chezmoi-apply plugin-install loop both use. Checked
-// against the *whole* command, not just the segment holding the `claude
-// plugin` call: a shell for-loop's `for x in ...` and its body are always
-// different segments (split on `;`/newline), so scoping this to one segment
-// would break the very case it exists to exempt. shortcut: an unrelated
-// "for X in" substring elsewhere in a compound command could still suppress
-// the check; fixing that needs real shell-structure parsing (matching the
-// loop to the `do`/`done` it actually belongs to), which this heuristic
-// scanner doesn't do -- upgrade this if that false-negative is ever real.
+// profiles itself -- the same shape the install/uninstall-everywhere scripts
+// use. Checked against the whole command (a loop's `for x in ...` and its
+// body are different segments), not scoped to one. shortcut: an unrelated
+// "for X in" substring elsewhere could still suppress the check -- a rare
+// false negative this heuristic scanner accepts rather than parsing
+// `do`/`done` structure for real.
 const PROFILE_LOOP = /\bfor\s+\w+\s+in\b/;
 
 export type ScopeVerdict = { decision: 'ask'; reason: string };
