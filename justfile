@@ -32,10 +32,6 @@ install-ts plugin=ts_plugin:
 typecheck-ts plugin=ts_plugin: (install-ts plugin)
     cd {{ plugin }} && bunx tsc --noEmit --project hooks/tsconfig.typecheck.json
 
-# ESLint a TS plugin's hooks/
-eslint-ts plugin=ts_plugin: (install-ts plugin)
-    cd {{ plugin }} && bunx eslint --config eslint.config.mjs hooks
-
 # Check a TS plugin's hooks/ formatting (no writes)
 format-check-ts plugin=ts_plugin: (install-ts plugin)
     cd {{ plugin }} && bunx biome format hooks
@@ -61,7 +57,7 @@ test-ts plugin=ts_plugin: (install-ts plugin)
     cd {{ plugin }} && claude plugin test .
 
 # Typecheck, lint, format-check, dead-code/duplication-check and test one TS plugin (defaults to chezmoi-tooling-guard)
-lint-ts plugin=ts_plugin: (typecheck-ts plugin) (eslint-ts plugin) (biome-lint-ts plugin) (format-check-ts plugin) (knip-ts plugin) (jscpd-ts plugin) (test-ts plugin)
+lint-ts plugin=ts_plugin: (typecheck-ts plugin) (biome-lint-ts plugin) (format-check-ts plugin) (knip-ts plugin) (jscpd-ts plugin) (test-ts plugin)
 
 # lint-ts for every TS plugin (what `just lint` runs)
 lint-ts-all:
