@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code';
 import { escapeRe } from './env';
+import { segmentBoundaries, segmentEndAfter, segmentStartBefore } from './shell-scan';
 
 // Bash profile-scope nudge: `claude plugin install/uninstall/update/enable/
 // disable <name>[@marketplace]` naming exactly one profile explicitly (via a
@@ -7,29 +8,10 @@ import { escapeRe } from './env';
 // declares machine-wide gets an `ask`, never a `deny`. A bare command naming
 // no profile (the session's own ambient CLAUDE_CONFIG_DIR) is always left
 // alone -- that's the ordinary case, not the mistake this exists to catch.
-//
-// Only fires on a command Claude itself just typed into one Bash tool call
-// -- never a script-file line (the real for_each_claude_env/run_claude_in_env
-// automation in shared-utils.sh always emits one bare `CLAUDE_CONFIG_DIR=
-// <dir> claude plugin <verb> ...` per profile, never a chain). So, unlike
-// shell-scan.ts's segmentBoundaries (sized for bash-write-detection.ts's
-// fail-closed security guarantee, must survive adversarial syntax), a missed
-// boundary here only costs a missed reminder: `;`, newline, `&&`, `||` and a
-// lone `|` -- what a hand-typed chain realistically uses -- is enough.
-// shortcut: a lone `&` and redirect forms (`2>&1`, `0<&3`) aren't recognized
-// as boundaries; no real automation or doc here backgrounds a `claude
-// plugin` call, so this is accepted, not a gap to close. Unlike
-// shell-scan.ts's version, this doesn't mask quoted spans first either: the
-// only values ever read across a boundary -- a CLAUDE_CONFIG_DIR path, a
-// plugin@marketplace name -- never contain `;`/`&&`/`||`/`|`/newline
-// themselves, quoted or not.
-const BOUNDARY_OPERATOR = /;|\n|&&|\|\|?/g;
-
-function segmentBoundaries(command: string): number[] {
-  const bounds = [0];
-  for (const m of command.matchAll(BOUNDARY_OPERATOR)) bounds.push((m.index ?? 0) + m[0].length);
-  return bounds;
-}
+// Reuses shell-scan.ts's segment-boundary primitives (quote-masking, lone-`&`
+// included) -- a stricter boundary set than this nudge strictly needs costs
+// nothing extra and closes what used to be a documented gap here (a lone `&`
+// wasn't recognized as a boundary).
 
 const STATE_CHANGING_VERBS = new Set(['install', 'i', 'uninstall', 'remove', 'update', 'enable', 'disable']);
 const CLAUDE_PLUGIN_CMD = /\bclaude\s+plugins?\s+(\S+)/;
@@ -120,20 +102,6 @@ function claudePluginCalls(command: string): Array<{ verb: string; start: number
   return [...command.matchAll(new RegExp(CLAUDE_PLUGIN_CMD, 'g'))].map((m) => ({ verb: m[1], start: m.index, end: m.index + m[0].length }));
 }
 
-function segmentEndAfter(command: string, index: number): number {
-  for (const bound of segmentBoundaries(command)) if (bound > index) return bound;
-  return command.length;
-}
-
-function segmentStartBefore(command: string, index: number): number {
-  let start = 0;
-  for (const bound of segmentBoundaries(command)) {
-    if (bound > index) break;
-    start = bound;
-  }
-  return start;
-}
-
 // Flanked by anything that isn't itself part of an identifier or the
 // `@marketplace` shape -- not just whitespace/start/end, so a quoted name
 // (`'home-repo@...'`) or one butted directly against a shell separator
@@ -170,9 +138,10 @@ export async function checkProfileScope($: EngineInterface, rawCommand: string, 
   // bare name with no `@marketplace` suffix (a valid CLI argument) and isn't
   // thrown off by a CLI flag sitting between the verb and the plugin
   // argument.
+  const bounds = segmentBoundaries(command);
   const callInfo = calls.map((call) => {
-    const segmentStart = segmentStartBefore(command, call.start);
-    const segmentEnd = segmentEndAfter(command, call.start);
+    const segmentStart = segmentStartBefore(bounds, call.start);
+    const segmentEnd = segmentEndAfter(bounds, call.start, command.length);
     const profiles = namedProfiles(command.slice(segmentStart, segmentEnd));
     const profile = profiles.size === 1 ? [...profiles][0] : undefined;
     const afterVerb = command.slice(call.end, segmentEnd);
