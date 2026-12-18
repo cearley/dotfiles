@@ -42,7 +42,10 @@ test('Write to a managed non-settings file is denied', async ($, on) => {
 
 test('Write of a managed settings.json is always denied', async ($, on) => {
   const target = `${HOME}/.claude-work/settings.json`;
-  envMocks(on, { [target]: `${SRC}/dot_claude-work/.claude-settings.json` });
+  // Real chezmoi returns the modify_ script as settings.json's source, not
+  // the sibling .claude-settings.json -- confirmed live while verifying this
+  // fix.
+  envMocks(on, { [target]: `${SRC}/dot_claude-work/modify_settings.json.tmpl` });
   fsMocks(on);
 
   const result = await $.tool.check({ tool: 'Write', input: { file_path: target } });
@@ -53,7 +56,7 @@ test('Write of a managed settings.json is always denied', async ($, on) => {
 
 test('Edit of settings.json touching a managed key is denied', async ($, on) => {
   const target = `${HOME}/.claude-work/settings.json`;
-  envMocks(on, { [target]: `${SRC}/dot_claude-work/.claude-settings.json` });
+  envMocks(on, { [target]: `${SRC}/dot_claude-work/modify_settings.json.tmpl` });
   fsMocks(on, {
     [target]: JSON.stringify({
       permissions: { ask: ['Bash(git push *)'] },
@@ -72,7 +75,7 @@ test('Edit of settings.json touching a managed key is denied', async ($, on) => 
 
 test('Edit of settings.json touching an unmanaged key is left alone', async ($, on) => {
   const target = `${HOME}/.claude-work/settings.json`;
-  envMocks(on, { [target]: `${SRC}/dot_claude-work/.claude-settings.json` });
+  envMocks(on, { [target]: `${SRC}/dot_claude-work/modify_settings.json.tmpl` });
   fsMocks(on, {
     [target]: JSON.stringify({
       permissions: {},
@@ -94,7 +97,7 @@ test('Edit of settings.json touching a key the live _chezmoiManaged ledger names
   // MANAGED_KEYS constant, so an Edit here used to go through unnoticed and
   // get silently reverted on the next chezmoi apply.
   const target = `${HOME}/.claude-work/settings.json`;
-  envMocks(on, { [target]: `${SRC}/dot_claude-work/.claude-settings.json` });
+  envMocks(on, { [target]: `${SRC}/dot_claude-work/modify_settings.json.tmpl` });
   fsMocks(on, {
     [target]: JSON.stringify({
       env: { FOO: 'bar' },
@@ -168,7 +171,7 @@ test('Bash: chezmoi add of a profile settings.json is denied', async ($, on) => 
 
 test('Bash: a read-only chezmoi command near managed settings.json still denies (no key-filter in Bash)', async ($, on) => {
   const target = `${HOME}/.claude/settings.json`;
-  envMocks(on, { [target]: `${SRC}/dot_claude/.claude-settings.json` });
+  envMocks(on, { [target]: `${SRC}/dot_claude/modify_settings.json.tmpl` });
   fsMocks(on);
 
   const result = await $.tool.check({
@@ -778,6 +781,43 @@ test('Bash: a sibling @-shaped list right after plugins: (not last in the file) 
   });
 
   expect(result.decision).toBe('allow');
+});
+
+const PACKAGES_YAML_WITH_UNRELATED_PLUGINS_KEY = `
+some_other_tool:
+  plugins:
+  - 'decoy@some-marketplace'
+claude_code:
+  plugins:
+  - 'home-repo@chezmoi-personal'
+`;
+
+test("Bash: a plugins: key outside claude_code: (another tool's own config) is not mistaken for the global plugin list", async ($, on) => {
+  // Regression test for the comment/code mismatch: declaredGlobalPlugins used
+  // to take the first `plugins:` key anywhere in the file, which here belongs
+  // to some_other_tool:, not claude_code:.
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: PACKAGES_YAML_WITH_UNRELATED_PLUGINS_KEY });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install decoy@some-marketplace` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: the real claude_code: global plugin is still asked about, even with an unrelated plugins: key earlier in the file', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: PACKAGES_YAML_WITH_UNRELATED_PLUGINS_KEY });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
 });
 
 test('Bash: a plugin name wrapped in quotes is still asked about', async ($, on) => {

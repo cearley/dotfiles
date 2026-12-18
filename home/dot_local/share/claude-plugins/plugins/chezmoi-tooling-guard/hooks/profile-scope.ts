@@ -70,12 +70,31 @@ function namedProfiles(command: string): Set<string> {
 // apart from a list item at the same level.
 const PLUGIN_ITEM = /^-\s*['"]([^'"@]+)@[\w-]+['"]/;
 
-function declaredGlobalPlugins(packagesText: string): string[] {
-  const lines = packagesText.split('\n');
-  const keyIndex = lines.findIndex((line) => /^(\s*)plugins:\s*(#.*)?$/.test(line));
-  if (keyIndex === -1) return [];
+// The first `plugins:` key after claude_code: that's still nested inside it
+// -- more indented than claude_code: itself, and before any sibling key at
+// or above that same indent ends its mapping. Without this, a `plugins:` key
+// belonging to some other top-level config elsewhere in the file would be
+// mistaken for claude_code:'s own list.
+function claudeCodePluginsKeyIndex(lines: string[]): number {
+  const claudeCodeIndex = lines.findIndex((line) => /^(\s*)claude_code:\s*(#.*)?$/.test(line));
+  if (claudeCodeIndex === -1) return -1;
   // `\s*` matches zero occurrences too, so this regex always matches -- the
   // assertion can't actually fail, Biome just can't prove that statically.
+  // biome-ignore lint/style/noNonNullAssertion: always matches, see above
+  const claudeCodeIndent = /^(\s*)/.exec(lines[claudeCodeIndex])![1].length;
+  for (let i = claudeCodeIndex + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim() === '') continue;
+    if (line.length - line.trimStart().length <= claudeCodeIndent) return -1;
+    if (/^(\s*)plugins:\s*(#.*)?$/.test(line)) return i;
+  }
+  return -1;
+}
+
+function declaredGlobalPlugins(packagesText: string): string[] {
+  const lines = packagesText.split('\n');
+  const keyIndex = claudeCodePluginsKeyIndex(lines);
+  if (keyIndex === -1) return [];
   // biome-ignore lint/style/noNonNullAssertion: always matches, see above
   const indentLen = /^(\s*)/.exec(lines[keyIndex])![1].length;
   const names: string[] = [];

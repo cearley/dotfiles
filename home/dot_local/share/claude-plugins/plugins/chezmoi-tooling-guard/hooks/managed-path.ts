@@ -16,13 +16,22 @@ function dirname(p: string): string {
   return idx <= 0 ? '/' : p.slice(0, idx);
 }
 
-// In scope for this guard at all: under $HOME/.claude*/ (live/deployed) or
-// the chezmoi source tree's dot_claude*/ directory (unapplied edits). Anything
-// else returns false immediately -- no further resolution work needed.
-function inScope(realPath: string, home: string, sourceRoot: string | undefined): boolean {
-  if (new RegExp(`^${escapeRe(home)}/\\.claude[^/]*/`).test(realPath)) return true;
-  if (sourceRoot && new RegExp(`^${escapeRe(sourceRoot)}/dot_claude[^/]*/`).test(realPath)) return true;
-  return false;
+function basename(p: string): string {
+  const idx = p.lastIndexOf('/');
+  return idx === -1 ? p : p.slice(idx + 1);
+}
+
+// In scope for this guard at all: under $HOME/.claude*/ (live/deployed).
+// Anything else returns false immediately -- no further resolution work
+// needed. The chezmoi source tree itself (dot_claude*/, unapplied edits) is
+// deliberately not scoped in here: `chezmoi managed` only ever recognizes
+// target-tree paths (confirmed live -- it returns empty output for a
+// source-tree path), so checkManagedPath's own managed-check below already
+// falls through to "not managed" for one regardless. Scoping it in here
+// would only buy an extra chezmoiSourceRoot() subprocess spawn on every
+// Edit/Write for an outcome this already reaches for free.
+function inScope(realPath: string, home: string): boolean {
+  return new RegExp(`^${escapeRe(home)}/\\.claude[^/]*/`).test(realPath);
 }
 
 async function realPathOf($: EngineInterface, path: string): Promise<string> {
@@ -84,11 +93,11 @@ export async function checkManagedPath(
   $: EngineInterface,
   filePath: string,
   tool: 'Edit' | 'Write' | 'Bash',
-  env: { home: string; sourceRoot: string | undefined },
+  home: string,
   editInput?: { old_string?: string; new_string?: string },
 ): Promise<Verdict | undefined> {
   const realPath = await realPathOf($, filePath);
-  if (!inScope(realPath, env.home, env.sourceRoot)) return undefined;
+  if (!inScope(realPath, home)) return undefined;
 
   const managedResult = await $.process.run(['chezmoi', 'managed', '--path-style', 'absolute', realPath]).catch(() => undefined);
   if (!managedResult) {
@@ -97,12 +106,17 @@ export async function checkManagedPath(
   if (managedResult.exitCode !== 0 || !managedResult.stdout.trim()) return undefined; // not chezmoi-managed
 
   const sourceResult = await $.process.run(['chezmoi', 'source-path', realPath]).catch(() => undefined);
-  const sourcePath = sourceResult?.exitCode === 0 ? sourceResult.stdout.trim() : `(run: chezmoi source-path "${realPath}")`;
+  const sourcePath = sourceResult?.exitCode === 0 ? sourceResult.stdout.trim() : undefined;
 
-  if (!realPath.endsWith('settings.json')) {
+  // The real test for "does this need the settings.json-specific (full-
+  // overwrite / key-level) treatment below": its source is a modify_ script
+  // -- not a filename guess, which would misroute a managed *-settings.json
+  // with a plain create_/copy source, or miss a modify_ target not literally
+  // named settings.json.
+  if (sourcePath === undefined || !basename(sourcePath).startsWith('modify_')) {
     return {
       decision: 'deny',
-      reason: `This file is chezmoi-managed (tracked from ${sourcePath}). Editing the deployed copy directly gets silently overwritten or reasserted on the next chezmoi apply -- edit the source instead.`,
+      reason: `This file is chezmoi-managed (tracked from ${sourcePath ?? `chezmoi source-path "${realPath}"`}). Editing the deployed copy directly gets silently overwritten or reasserted on the next chezmoi apply -- edit the source instead.`,
     };
   }
 
