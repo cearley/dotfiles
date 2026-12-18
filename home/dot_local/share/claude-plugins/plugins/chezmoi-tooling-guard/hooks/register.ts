@@ -1,18 +1,47 @@
-import type { Register } from 'claude-code';
+import type { EngineInterface, Register } from 'claude-code';
 import { findUnsafeCandidatePaths } from './bash-write-detection';
 import { chezmoiSourceRoot, homeDir } from './env';
 import { checkManagedPath, type Verdict } from './managed-path';
+import { checkProfileScope, looksLikePluginCommand } from './profile-scope';
 
-// Entry point: wires the chezmoi-managed-path verdict (managed-path.ts) and
-// the Bash write-detection policy (bash-write-detection.ts) into Edit/Write/
-// Bash tool.check hooks. All chezmoi-domain decisions live in those two
-// modules -- this file only dispatches to them.
+// Entry point: wires the chezmoi-managed-path verdict (managed-path.ts), the
+// Bash write-detection policy (bash-write-detection.ts) and the Bash
+// profile-scope nudge (profile-scope.ts) into Edit/Write/Bash tool.check
+// hooks. All chezmoi-domain decisions live in those modules -- this file
+// only dispatches to them.
 
 // `chezmoi add`/`re-add` on a profile settings.json corrupts its modify_
 // merge script -- caught before the general Bash write-detection pass below.
 const ADD_PATTERN = /(^|[\s;&|])chezmoi\s+(\S+\s+)?(add|re-add)\s+[^;&|]*\.claude[\w-]*\/settings\.json/;
 
 const EVAL_FAILURE: Verdict = { decision: 'ask', reason: 'chezmoi-tooling-guard failed to evaluate this call -- review manually.' };
+
+// Any denied candidate wins outright; otherwise surface the first "ask".
+async function candidateVerdict($: EngineInterface, candidates: readonly string[], home: string, sourceRoot: string | undefined): Promise<Verdict | undefined> {
+  let askVerdict: Verdict | undefined;
+  for (const candidate of candidates) {
+    const verdict = await checkManagedPath($, candidate, 'Write', { home, sourceRoot });
+    if (!verdict) continue;
+    if (verdict.decision === 'deny') return verdict;
+    askVerdict ??= verdict;
+  }
+  return askVerdict;
+}
+
+// Candidate-path verdicts (deny or ask) win outright over the profile-scope
+// check, so checkProfileScope is only even called when there isn't one
+// already -- also sidesteps the unconditional chezmoiSourceRoot() spawn that
+// candidates.length === 0 already ruled out needing.
+async function bashVerdict($: EngineInterface, expanded: string, home: string): Promise<Verdict | undefined> {
+  const candidates = findUnsafeCandidatePaths(expanded, home);
+  const pluginCommand = looksLikePluginCommand(expanded);
+  const sourceRoot = candidates.length > 0 || pluginCommand ? await chezmoiSourceRoot($) : undefined;
+
+  const candidateResult = await candidateVerdict($, candidates, home, sourceRoot);
+  if (candidateResult) return candidateResult;
+
+  return pluginCommand ? await checkProfileScope($, expanded, sourceRoot) : undefined;
+}
 
 export const register: Register = (on) => {
   // Edit/Write: resolve the target path and ask managed-path.ts for a verdict.
@@ -42,18 +71,7 @@ export const register: Register = (on) => {
 
     const home = await homeDir($);
     const expanded = command.replaceAll('$HOME', home).replaceAll('${HOME}', home);
-    const candidates = findUnsafeCandidatePaths(expanded, home);
-    if (candidates.length === 0) return next(e);
-
-    // Any denied candidate wins outright; otherwise surface the first "ask".
-    const sourceRoot = await chezmoiSourceRoot($);
-    let askVerdict: Verdict | undefined;
-    for (const candidate of candidates) {
-      const verdict = await checkManagedPath($, candidate, 'Write', { home, sourceRoot });
-      if (!verdict) continue;
-      if (verdict.decision === 'deny') return verdict;
-      askVerdict ??= verdict;
-    }
-    return askVerdict ?? next(e);
+    const verdict = await bashVerdict($, expanded, home);
+    return verdict ?? next(e);
   }).catch(() => EVAL_FAILURE);
 };
