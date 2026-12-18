@@ -42,6 +42,28 @@ export function hasUnquotedPipe(text: string): boolean {
   return [...maskQuotes(text).matchAll(/\|\|?/g)].some((m) => m[0].length === 1);
 }
 
+// The two below take an already-computed `bounds` array rather than a command
+// string, so a caller scanning many positions in the same command (e.g. once
+// per path candidate) pays for segmentBoundaries' quote-masking once, not per
+// lookup. profile-scope.ts has its own same-named, command-string-based pair
+// for its narrower, single-call-per-command use -- not shared here, since
+// recomputing bounds there costs nothing extra and that file deliberately
+// doesn't depend on this one's security-tuned boundary set.
+
+export function segmentStartBefore(bounds: number[], index: number): number {
+  let start = 0;
+  for (const b of bounds) {
+    if (b <= index) start = b;
+    else break;
+  }
+  return start;
+}
+
+export function segmentEndAfter(bounds: number[], index: number, length: number): number {
+  for (const b of bounds) if (b > index) return b;
+  return length;
+}
+
 // A candidate inside an unterminated $(...) or an open backtick span is judged
 // by neither the outer nor the inner command -- deny unconditionally. Without
 // this, a safe outer read verb (e.g. `cat $(touch <managed>)`) would credit an
