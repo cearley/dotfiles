@@ -44,12 +44,24 @@ format-check-ts plugin=ts_plugin: (install-ts plugin)
 fmt-ts plugin=ts_plugin: (install-ts plugin)
     cd {{ plugin }} && bunx biome format --write hooks
 
+# Biome-lint a TS plugin's hooks/ (complexity, line budgets, recommended rules)
+biome-lint-ts plugin=ts_plugin: (install-ts plugin)
+    cd {{ plugin }} && bunx biome lint hooks
+
+# Check a TS plugin for unused exports/files/deps (needs its own knip.json)
+knip-ts plugin=ts_plugin: (install-ts plugin)
+    cd {{ plugin }} && bunx knip
+
+# Check a TS plugin's hooks/ for copy-pasted code (needs its own .jscpd.json)
+jscpd-ts plugin=ts_plugin: (install-ts plugin)
+    cd {{ plugin }} && bunx jscpd
+
 # Run a TS plugin's own test suite
 test-ts plugin=ts_plugin: (install-ts plugin)
     cd {{ plugin }} && claude plugin test .
 
-# Typecheck, lint, format-check and test one TS plugin (defaults to chezmoi-tooling-guard)
-lint-ts plugin=ts_plugin: (typecheck-ts plugin) (eslint-ts plugin) (format-check-ts plugin) (test-ts plugin)
+# Typecheck, lint, format-check, dead-code/duplication-check and test one TS plugin (defaults to chezmoi-tooling-guard)
+lint-ts plugin=ts_plugin: (typecheck-ts plugin) (eslint-ts plugin) (biome-lint-ts plugin) (format-check-ts plugin) (knip-ts plugin) (jscpd-ts plugin) (test-ts plugin)
 
 # lint-ts for every TS plugin (what `just lint` runs)
 lint-ts-all:
