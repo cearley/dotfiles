@@ -193,6 +193,40 @@ test('Bash: cat of a managed path is allowed', async ($, on) => {
   expect(result.decision).toBe('allow');
 });
 
+test('Bash: a 2>&1 redirect does not get mistaken for the && boundary when scanning for a managed path', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `cat 2>&1 ${target}` } });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a 0<&3 input redirect does not get mistaken for the && boundary when scanning for a managed path', async ($, on) => {
+  const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `cat 0<&3 ${target}` } });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a cp onto a managed path after a backgrounded earlier command (lone &) is still denied', async ($, on) => {
+  const target = `${HOME}/.claude/rules/global-preferences.md`;
+  envMocks(on, { [target]: `${SRC}/dot_claude/rules/global-preferences.md.tmpl` });
+  fsMocks(on);
+
+  // Without treating a lone `&` as a segment boundary, the leading verb
+  // lookup for the `cp` candidate below would read back to this backgrounded
+  // `cat`'s own leading verb instead of `cp`'s -- misjudging a real write as
+  // a safe read and letting it through.
+  const result = await $.tool.check({ tool: 'Bash', input: { command: `cat /dev/null & cp /tmp/in.md ${target}` } });
+
+  expect(result.decision).toBe('deny');
+});
+
 test('Bash: a heredoc only mentioning a managed path, consumed by cat, is allowed', async ($, on) => {
   const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
   envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });
@@ -520,4 +554,382 @@ test('Bash: a heredoc piped into grep, only mentioning a managed path, is denied
   // heuristic hook. This is an accepted false positive (an over-denial), not
   // something to special-case into an allow.
   expect(result.decision).toBe('deny');
+});
+
+const PACKAGES_YAML = `${SRC}/.chezmoidata/packages.yaml`;
+const GLOBAL_PACKAGES = `
+claude_code:
+  plugins:
+  - 'home-repo@chezmoi-personal'
+  - 'ccenv-profile-guard@chezmoi-personal'
+`;
+
+test('Bash: installing a globally-declared plugin into one named profile is asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install home-repo@chezmoi-personal --scope user` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('personal');
+  expect(result.reason).toContain('home-repo');
+});
+
+test('Bash: uninstalling a globally-declared plugin from one named profile is asked about too', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+});
+
+test("Bash: installing with no profile named (the session's own ambient profile) is left alone", async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: 'claude plugin install home-repo@chezmoi-personal --scope user' },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a for-loop over profiles is already cross-profile-aware and left alone', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `for profile in bedrock work; do CLAUDE_CONFIG_DIR=${HOME}/.claude-$profile claude plugin install home-repo@chezmoi-personal --scope user; done`,
+    },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test("Bash: installing a plugin NOT in packages.yaml's global list into one profile is left alone", async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install project-only-plugin@some-marketplace` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: claude plugin details (read-only) on one named profile is left alone', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin details home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a flag before the plugin name is still asked about (CLI options come before the plugin arg)', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install --scope user home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+const PACKAGES_YAML_WITH_DECOY = `
+claude_code:
+  skills:
+  - 'not-a-plugin@some-marketplace'
+  plugins:
+  - 'home-repo@chezmoi-personal'
+  - 'ccenv-profile-guard@chezmoi-personal'
+`;
+
+test('Bash: a plugin that only appears in a different, non-plugins @-shaped list is left alone', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: PACKAGES_YAML_WITH_DECOY });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install not-a-plugin@some-marketplace` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a bare plugin name with no @marketplace suffix is still asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin uninstall home-repo` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+const PACKAGES_YAML_WITH_COMMENTED_ENTRY = `
+claude_code:
+  plugins:
+  - 'home-repo@chezmoi-personal'
+  # - 'fulcrum-skills@contoso-tools' # Project/local-only plugin
+  - 'ccenv-profile-guard@chezmoi-personal'
+`;
+
+test('Bash: a commented-out plugin entry is not treated as globally declared', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: PACKAGES_YAML_WITH_COMMENTED_ENTRY });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install fulcrum-skills@contoso-tools` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+const PACKAGES_YAML_WITH_SIBLING_LIST_AFTER = `
+claude_code:
+  plugins:
+  - 'home-repo@chezmoi-personal'
+  skills:
+  - 'not-a-plugin@some-marketplace'
+`;
+
+test('Bash: a sibling @-shaped list right after plugins: (not last in the file) is excluded, not swept into the block', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: PACKAGES_YAML_WITH_SIBLING_LIST_AFTER });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install not-a-plugin@some-marketplace` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: a plugin name wrapped in quotes is still asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall 'home-repo@chezmoi-personal'` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+test('Bash: a plugin name butted directly against && with no space is still asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install home-repo@chezmoi-personal&& echo ok` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+test('Bash: a later state-changing claude plugin call is checked even when an earlier one is read-only', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `claude plugin list; CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+test('Bash: a plugin name mentioned later in an unrelated shell segment is not mistaken for the one actually installed', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install ccenv-profile-guard@chezmoi-personal && grep home-repo notes.md`,
+    },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('ccenv-profile-guard');
+  expect(result.reason).not.toContain('"home-repo"');
+});
+
+test("Bash: a .claude-plugin/ manifest path alongside a real CLAUDE_CONFIG_DIR doesn't read as a second named profile", async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall home-repo@chezmoi-personal && cat ${SRC}/plugins/home-repo/.claude-plugin/plugin.json`,
+    },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+test("Bash: a profile's own .claude-settings.json filename alongside a real CLAUDE_CONFIG_DIR doesn't read as a second named profile", async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall home-repo@chezmoi-personal && jq . ${SRC}/dot_claude-work/.claude-settings.json`,
+    },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+});
+
+test('Bash: a second claude plugin call naming a different profile later in the command does not suppress the check on an earlier one', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall home-repo && CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin list`,
+    },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+  expect(result.reason).toContain('work');
+});
+
+test('Bash: an unrelated .claude-<name> path reference earlier in the command does not mask the real CLAUDE_CONFIG_DIR profile', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `cat ${HOME}/.claude-personal/settings.json && CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin uninstall home-repo@chezmoi-personal`,
+    },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+  expect(result.reason).toContain('work');
+});
+
+test('Bash: a .claude-<name> path with no CLAUDE_CONFIG_DIR assignment (e.g. a cd) names no profile', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `cd ${HOME}/.claude-work && claude plugin install home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: chaining CLAUDE_CONFIG_DIR installs for every profile by hand is already cross-profile-aware and left alone', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-bedrock claude plugin install home-repo@chezmoi-personal && CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install home-repo@chezmoi-personal && CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin install home-repo@chezmoi-personal`,
+    },
+  });
+
+  expect(result.decision).toBe('allow');
+});
+
+test('Bash: an unrelated plugin named under a different profile does not exempt the actually globally-declared one', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: {
+      command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin install foo-unrelated@some-marketplace && CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install home-repo@chezmoi-personal`,
+    },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+  expect(result.reason).toContain('personal');
+});
+
+test('Bash: a backslash line continuation between the CLAUDE_CONFIG_DIR assignment and the call is still asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work \\\nclaude plugin install home-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+  expect(result.reason).toContain('work');
+});
+
+test('Bash: a backslash line continuation between the verb and the plugin name is still asked about', async ($, on) => {
+  envMocks(on, {});
+  fsMocks(on, { [PACKAGES_YAML]: GLOBAL_PACKAGES });
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-work claude plugin install \\\nhome-repo@chezmoi-personal` },
+  });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('home-repo');
+  expect(result.reason).toContain('work');
+});
+
+test('Bash: a plain non-plugin, non-managed-path command never spawns chezmoi source-path', async ($, on) => {
+  on('tool.check', () => ({ decision: 'allow' }));
+  let sourceRootCalls = 0;
+  on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
+    const [cmd, ...rest] = e.argv;
+    if (cmd === 'printenv' && rest[0] === 'HOME') return run(`${HOME}\n`);
+    if (cmd === 'chezmoi' && rest[0] === 'source-path') {
+      sourceRootCalls++;
+      return run(`${SRC}\n`);
+    }
+    throw new Error(`unexpected argv ${JSON.stringify(e.argv)}`);
+  });
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Bash', input: { command: 'echo hello world' } });
+
+  expect(result.decision).toBe('allow');
+  expect(sourceRootCalls).toBe(0);
 });
