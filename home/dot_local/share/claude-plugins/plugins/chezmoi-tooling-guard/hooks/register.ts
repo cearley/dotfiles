@@ -14,10 +14,10 @@ import type { Verdict } from './verdict';
 const EVAL_FAILURE: Verdict = { decision: 'ask', reason: 'chezmoi-tooling-guard failed to evaluate this call -- review manually.' };
 
 // Any denied candidate wins outright; otherwise surface the first "ask".
-async function candidateVerdict($: EngineInterface, candidates: readonly string[], home: string, sourceRoot: string | undefined): Promise<Verdict | undefined> {
+async function candidateVerdict($: EngineInterface, candidates: readonly string[], home: string): Promise<Verdict | undefined> {
   let askVerdict: Verdict | undefined;
   for (const candidate of candidates) {
-    const verdict = await checkManagedPath($, candidate, 'Bash', { home, sourceRoot });
+    const verdict = await checkManagedPath($, candidate, 'Bash', home);
     if (!verdict) continue;
     if (verdict.decision === 'deny') return verdict;
     askVerdict ??= verdict;
@@ -27,17 +27,17 @@ async function candidateVerdict($: EngineInterface, candidates: readonly string[
 
 // Candidate-path verdicts (deny or ask) win outright over the profile-scope
 // check, so checkProfileScope is only even called when there isn't one
-// already -- also sidesteps the unconditional chezmoiSourceRoot() spawn that
-// candidates.length === 0 already ruled out needing.
+// already -- also sidesteps the chezmoiSourceRoot() spawn (needed only for
+// checkProfileScope's packages.yaml lookup) when there's no plugin command
+// to even ask about.
 async function bashVerdict($: EngineInterface, expanded: string, home: string): Promise<Verdict | undefined> {
   const candidates = findUnsafeCandidatePaths(expanded, home);
-  const pluginCommand = looksLikePluginCommand(expanded);
-  const sourceRoot = candidates.length > 0 || pluginCommand ? await chezmoiSourceRoot($) : undefined;
-
-  const candidateResult = await candidateVerdict($, candidates, home, sourceRoot);
+  const candidateResult = await candidateVerdict($, candidates, home);
   if (candidateResult) return candidateResult;
 
-  return pluginCommand ? await checkProfileScope($, expanded, sourceRoot) : undefined;
+  const pluginCommand = looksLikePluginCommand(expanded);
+  if (!pluginCommand) return undefined;
+  return await checkProfileScope($, expanded, await chezmoiSourceRoot($));
 }
 
 export const register: Register = (on) => {
@@ -46,8 +46,7 @@ export const register: Register = (on) => {
     const input = e.input as { file_path?: string; old_string?: string; new_string?: string };
     if (!input.file_path) return next(e);
     const home = await homeDir($);
-    const sourceRoot = await chezmoiSourceRoot($);
-    const verdict = await checkManagedPath($, input.file_path, e.tool as 'Edit' | 'Write', { home, sourceRoot }, input);
+    const verdict = await checkManagedPath($, input.file_path, e.tool as 'Edit' | 'Write', home, input);
     return verdict ?? next(e);
   }).catch(() => EVAL_FAILURE);
 
