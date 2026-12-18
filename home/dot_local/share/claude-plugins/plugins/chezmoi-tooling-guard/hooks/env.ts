@@ -5,9 +5,16 @@ import type { EngineInterface } from 'claude-code';
 // or write-detection knowledge lives here -- see managed-path.ts and
 // bash-write-detection.ts for that.
 
+// Throws rather than returning an empty/relative string on failure: every
+// inScope check below is a regex anchored on this value, so a bad HOME would
+// otherwise make every path fall out of scope and silently allow -- the
+// opposite of this guard's purpose. Callers already fail safe to "ask" on a
+// thrown error (see register.ts's EVAL_FAILURE).
 export async function homeDir($: EngineInterface): Promise<string> {
   const result = await $.process.run(['printenv', 'HOME']);
-  return result.stdout.trim();
+  const home = result.stdout.trim();
+  if (result.exitCode !== 0 || !home.startsWith('/')) throw new Error('HOME is unresolved or not an absolute path');
+  return home;
 }
 
 // chezmoi source-path with no argument prints the source directory root

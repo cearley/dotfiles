@@ -17,7 +17,7 @@ const EVAL_FAILURE: Verdict = { decision: 'ask', reason: 'chezmoi-tooling-guard 
 async function candidateVerdict($: EngineInterface, candidates: readonly string[], home: string, sourceRoot: string | undefined): Promise<Verdict | undefined> {
   let askVerdict: Verdict | undefined;
   for (const candidate of candidates) {
-    const verdict = await checkManagedPath($, candidate, 'Write', { home, sourceRoot });
+    const verdict = await checkManagedPath($, candidate, 'Bash', { home, sourceRoot });
     if (!verdict) continue;
     if (verdict.decision === 'deny') return verdict;
     askVerdict ??= verdict;
@@ -62,8 +62,9 @@ export const register: Register = (on) => {
     if (addVerdict) return addVerdict;
 
     const home = await homeDir($);
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal shell syntax to match against, not a forgotten interpolation
-    const expanded = command.replaceAll('$HOME', home).replaceAll('${HOME}', home);
+    // Anchored so a longer name sharing the $HOME prefix (e.g. $HOMEBREW_PREFIX)
+    // isn't partially swallowed by a bare substring replace.
+    const expanded = command.replace(/\$\{?HOME\}?(?![\w])/g, home);
     const verdict = await bashVerdict($, expanded, home);
     return verdict ?? next(e);
   }).catch(() => EVAL_FAILURE);

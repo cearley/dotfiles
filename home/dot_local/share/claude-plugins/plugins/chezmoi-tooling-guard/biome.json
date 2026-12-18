@@ -1,6 +1,9 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "assist": { "enabled": false },
+  "files": {
+    "includes": ["**", "!**/.omc/**", "!**/.specstory/**"]
+  },
   "linter": {
     "enabled": true,
     "rules": {

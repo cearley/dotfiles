@@ -11,8 +11,6 @@ import type { Verdict } from './verdict';
 // this same modify_ merge model gets corrupted: `chezmoi add`/`re-add`
 // targeting a profile settings.json directly (see checkChezmoiAddCommand).
 
-const MANAGED_KEYS = ['skillOverrides', 'hooks', 'enabledPlugins', 'extraKnownMarketplaces', 'permissions', '_chezmoiManaged'];
-
 function dirname(p: string): string {
   const idx = p.lastIndexOf('/');
   return idx <= 0 ? '/' : p.slice(0, idx);
@@ -49,25 +47,34 @@ export function checkChezmoiAddCommand(command: string): Verdict | undefined {
   };
 }
 
+// The live settings.json's own record of what chezmoi last applied: a
+// per-profile, always-current managed-key list, instead of a hand-maintained
+// constant that can (and did) drift from the actual .claude-settings.json
+// files -- see claude-settings-modifier's header for what writes this field.
+async function liveManagedKeys($: EngineInterface, path: string): Promise<{ keys: string[]; parsed: Record<string, unknown> } | undefined> {
+  const text = await $.fs.read(path).catch(() => undefined);
+  if (text === undefined) return undefined;
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    const managed = parsed._chezmoiManaged;
+    const keys = typeof managed === 'string' ? Object.keys(JSON.parse(managed)) : [];
+    return { keys: [...keys, '_chezmoiManaged'], parsed };
+  } catch {
+    return undefined;
+  }
+}
+
 // Whether old_string/new_string touches a managed key -- by naming it
 // directly, or via a nested value without the key name itself (e.g. one
 // permissions.allow entry) -- compared whitespace-stripped, since old_string
 // rarely matches JSON.stringify's own formatting.
-async function managedKeyTouched($: EngineInterface, oldString: string, newString: string, path: string): Promise<boolean> {
+function keyTouched(oldString: string, newString: string, keys: string[], parsed: Record<string, unknown>): boolean {
   const haystack = `${oldString}\n${newString}`;
-  if (MANAGED_KEYS.some((key) => haystack.includes(`"${key}"`))) return true;
+  if (keys.some((key) => haystack.includes(`"${key}"`))) return true;
   if (!oldString) return false;
 
-  const text = await $.fs.read(path).catch(() => undefined);
-  if (text === undefined) return false;
-  let parsed: Record<string, unknown>;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return false;
-  }
   const picked: Record<string, unknown> = {};
-  for (const key of MANAGED_KEYS) if (key in parsed) picked[key] = parsed[key];
+  for (const key of keys) if (key in parsed) picked[key] = parsed[key];
   const managedNorm = stripWs(JSON.stringify(picked));
   const oldNorm = stripWs(oldString);
   return oldNorm.length > 0 && managedNorm.includes(oldNorm);
@@ -76,7 +83,7 @@ async function managedKeyTouched($: EngineInterface, oldString: string, newStrin
 export async function checkManagedPath(
   $: EngineInterface,
   filePath: string,
-  tool: 'Edit' | 'Write',
+  tool: 'Edit' | 'Write' | 'Bash',
   env: { home: string; sourceRoot: string | undefined },
   editInput?: { old_string?: string; new_string?: string },
 ): Promise<Verdict | undefined> {
@@ -107,11 +114,23 @@ export async function checkManagedPath(
       reason: `This settings.json is chezmoi-managed. A full overwrite bypasses the modify_ merge model regardless of which keys change -- ${editHint}.`,
     };
   }
+  if (tool === 'Bash') {
+    // Bash has no old_string/new_string to key-filter against, so this
+    // candidate is judged on sight alone -- honestly, as "can't prove
+    // read-only", not as the Write tier's "is a full overwrite" (it may just
+    // be a read that findUnsafeCandidatePaths couldn't clear, e.g. an
+    // unrecognized verb).
+    return {
+      decision: 'deny',
+      reason: `This command touches a chezmoi-managed settings.json and Bash calls here can't be proven read-only -- if it writes, it bypasses the modify_ merge model regardless of which keys change. ${editHint} if you need to change a setting.`,
+    };
+  }
 
-  const touched = await managedKeyTouched($, editInput?.old_string ?? '', editInput?.new_string ?? '', realPath);
-  if (!touched) return undefined;
+  const resolved = await liveManagedKeys($, realPath);
+  if (!resolved) return undefined; // can't read/parse the live file -- fail lenient, not denied
+  if (!keyTouched(editInput?.old_string ?? '', editInput?.new_string ?? '', resolved.keys, resolved.parsed)) return undefined;
   return {
     decision: 'deny',
-    reason: `${MANAGED_KEYS.join('/')} in settings.json are chezmoi-managed baseline keys, not local toggles. ${editHint} -- a direct edit here drifts from source and gets silently overwritten or reasserted on the next apply.`,
+    reason: `${resolved.keys.join('/')} in settings.json are chezmoi-managed baseline keys, not local toggles. ${editHint} -- a direct edit here drifts from source and gets silently overwritten or reasserted on the next apply.`,
   };
 }
