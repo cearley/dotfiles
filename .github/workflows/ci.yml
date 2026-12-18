@@ -161,14 +161,20 @@ jobs:
       - name: Verify claude CLI is on PATH
         run: claude --version
 
-      - name: just lint-ts (chezmoi-tooling-guard)
+      - name: just lint-ts-ci (chezmoi-tooling-guard)
         run: |
-          # `claude plugin test .` (part of lint-ts) needs no credentials --
+          # `claude plugin test .` (part of lint-ts-ci) needs no credentials --
           # confirmed by running it with ANTHROPIC_API_KEY/CLAUDE_CODE_OAUTH_TOKEN
           # unset and a nonexistent HOME: it still passed all tests, since it
           # runs the mod's hooks against a mocked tool-call interface, never a
           # real model. No secret is added to this job on purpose.
-          just lint-ts
+          #
+          # lint-ts-ci, not lint-ts: typecheck-ts needs the plugin's ambient
+          # claude-code .d.ts, which (per the plugin's own types/ .gitignore
+          # comment) is written only by loading the plugin in an interactive
+          # Claude Code session -- confirmed by this job's own first real run,
+          # which failed on exactly that (TS2688, type roots not found).
+          just lint-ts-ci
 
   test_remote_install:
     runs-on: macos-latest
