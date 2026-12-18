@@ -1,7 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code';
 import { findUnsafeCandidatePaths } from './bash-write-detection';
 import { chezmoiSourceRoot, homeDir } from './env';
-import { checkManagedPath, type Verdict } from './managed-path';
+import { checkChezmoiAddCommand, checkManagedPath, type Verdict } from './managed-path';
 import { checkProfileScope, looksLikePluginCommand } from './profile-scope';
 
 // Entry point: wires the chezmoi-managed-path verdict (managed-path.ts), the
@@ -9,10 +9,6 @@ import { checkProfileScope, looksLikePluginCommand } from './profile-scope';
 // profile-scope nudge (profile-scope.ts) into Edit/Write/Bash tool.check
 // hooks. All chezmoi-domain decisions live in those modules -- this file
 // only dispatches to them.
-
-// `chezmoi add`/`re-add` on a profile settings.json corrupts its modify_
-// merge script -- caught before the general Bash write-detection pass below.
-const ADD_PATTERN = /(^|[\s;&|])chezmoi\s+(\S+\s+)?(add|re-add)\s+[^;&|]*\.claude[\w-]*\/settings\.json/;
 
 const EVAL_FAILURE: Verdict = { decision: 'ask', reason: 'chezmoi-tooling-guard failed to evaluate this call -- review manually.' };
 
@@ -61,13 +57,8 @@ export const register: Register = (on) => {
     const command = input.command ?? '';
     if (!command) return next(e);
 
-    if (ADD_PATTERN.test(command)) {
-      return {
-        decision: 'deny' as const,
-        reason:
-          "A profile settings.json is a chezmoi modify_ target: `chezmoi add` would replace its merge script with a full snapshot of the live file (runtime keys included), and `re-add` does nothing. Edit the .claude-settings.json next to that profile's modify_settings.json.tmpl instead, then chezmoi apply.",
-      };
-    }
+    const addVerdict = checkChezmoiAddCommand(command);
+    if (addVerdict) return addVerdict;
 
     const home = await homeDir($);
     // biome-ignore lint/suspicious/noTemplateCurlyInString: literal shell syntax to match against, not a forgotten interpolation
