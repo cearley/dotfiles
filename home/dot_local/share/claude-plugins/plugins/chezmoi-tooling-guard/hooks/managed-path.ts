@@ -1,17 +1,51 @@
 import type { EngineInterface } from 'claude-code';
-import { dirname, inScope, realPathOf } from './env';
+import { escapeRe } from './env';
 
-// Chezmoi-managed-file/key verdict: given a path env.ts has already confirmed
-// is in scope, decide whether an Edit/Write should be denied or asked about
-// because it targets a file chezmoi manages, or a managed baseline key inside
-// one. See the glossary's "managed (file vs. key)" entry for why the two are
-// judged differently: a Write to a managed file is always denied; an Edit is
-// denied only when a managed key is touched.
+// Chezmoi-managed-file/key verdict: decides whether a path is even in scope,
+// then whether an Edit/Write should be denied or asked about because it
+// targets a file chezmoi manages, or a managed baseline key inside one. See
+// the glossary's "managed (file vs. key)" entry for why the two are judged
+// differently: a Write to a managed file is always denied; an Edit is denied
+// only when a managed key is touched. Also covers a second, Bash-only way
+// this same modify_ merge model gets corrupted: `chezmoi add`/`re-add`
+// targeting a profile settings.json directly (see checkChezmoiAddCommand).
 
 const MANAGED_KEYS = ['skillOverrides', 'hooks', 'enabledPlugins', 'extraKnownMarketplaces', 'permissions', '_chezmoiManaged'];
 
+function dirname(p: string): string {
+  const idx = p.lastIndexOf('/');
+  return idx <= 0 ? '/' : p.slice(0, idx);
+}
+
+// In scope for this guard at all: under $HOME/.claude*/ (live/deployed) or
+// the chezmoi source tree's dot_claude*/ directory (unapplied edits). Anything
+// else returns false immediately -- no further resolution work needed.
+function inScope(realPath: string, home: string, sourceRoot: string | undefined): boolean {
+  if (new RegExp(`^${escapeRe(home)}/\\.claude[^/]*/`).test(realPath)) return true;
+  if (sourceRoot && new RegExp(`^${escapeRe(sourceRoot)}/dot_claude[^/]*/`).test(realPath)) return true;
+  return false;
+}
+
+async function realPathOf($: EngineInterface, path: string): Promise<string> {
+  const stat = await $.fs.stat(path, { resolve: true }).catch(() => undefined);
+  return stat?.realPath ?? path;
+}
+
 function stripWs(s: string): string {
   return s.replace(/\s+/g, '');
+}
+
+// `chezmoi add`/`re-add` on a profile settings.json corrupts its modify_
+// merge script -- caught before the general Bash write-detection pass.
+const ADD_PATTERN = /(^|[\s;&|])chezmoi\s+(\S+\s+)?(add|re-add)\s+[^;&|]*\.claude[\w-]*\/settings\.json/;
+
+export function checkChezmoiAddCommand(command: string): Verdict | undefined {
+  if (!ADD_PATTERN.test(command)) return undefined;
+  return {
+    decision: 'deny',
+    reason:
+      "A profile settings.json is a chezmoi modify_ target: `chezmoi add` would replace its merge script with a full snapshot of the live file (runtime keys included), and `re-add` does nothing. Edit the .claude-settings.json next to that profile's modify_settings.json.tmpl instead, then chezmoi apply.",
+  };
 }
 
 // Whether old_string/new_string touches a managed key -- by naming it
@@ -79,6 +113,6 @@ export async function checkManagedPath(
   if (!touched) return undefined;
   return {
     decision: 'deny',
-    reason: `skillOverrides/hooks/enabledPlugins/extraKnownMarketplaces/permissions/_chezmoiManaged in settings.json are chezmoi-managed baseline keys, not local toggles. ${editHint} -- a direct edit here drifts from source and gets silently overwritten or reasserted on the next apply.`,
+    reason: `${MANAGED_KEYS.join('/')} in settings.json are chezmoi-managed baseline keys, not local toggles. ${editHint} -- a direct edit here drifts from source and gets silently overwritten or reasserted on the next apply.`,
   };
 }

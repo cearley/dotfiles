@@ -1,7 +1,7 @@
 // Generic, domain-agnostic shell-command text scanning: segment boundaries,
 // pipe/subshell detection, leading-verb extraction. No chezmoi or write-
-// detection knowledge here -- just shell-syntax heuristics, reused by both
-// managed-path.ts's key-touch check and bash-write-detection.ts's policy.
+// detection knowledge here -- just shell-syntax heuristics, used by
+// bash-write-detection.ts's policy.
 
 export function leadingVerb(segment: string): string | undefined {
   const m = segment.match(/^\s*(?:sudo\s+)?(\S+)/);
