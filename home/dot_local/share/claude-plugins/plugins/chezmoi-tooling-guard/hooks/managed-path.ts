@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code';
 import { escapeRe } from './env';
+import type { Verdict } from './verdict';
 
 // Chezmoi-managed-file/key verdict: decides whether a path is even in scope,
 // then whether an Edit/Write should be denied or asked about because it
@@ -71,8 +72,6 @@ async function managedKeyTouched($: EngineInterface, oldString: string, newStrin
   const oldNorm = stripWs(oldString);
   return oldNorm.length > 0 && managedNorm.includes(oldNorm);
 }
-
-export type Verdict = { decision: 'deny' | 'ask'; reason: string };
 
 export async function checkManagedPath(
   $: EngineInterface,

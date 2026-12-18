@@ -1,8 +1,9 @@
 import type { EngineInterface, Register } from 'claude-code';
 import { findUnsafeCandidatePaths } from './bash-write-detection';
 import { chezmoiSourceRoot, homeDir } from './env';
-import { checkChezmoiAddCommand, checkManagedPath, type Verdict } from './managed-path';
+import { checkChezmoiAddCommand, checkManagedPath } from './managed-path';
 import { checkProfileScope, looksLikePluginCommand } from './profile-scope';
+import type { Verdict } from './verdict';
 
 // Entry point: wires the chezmoi-managed-path verdict (managed-path.ts), the
 // Bash write-detection policy (bash-write-detection.ts) and the Bash
