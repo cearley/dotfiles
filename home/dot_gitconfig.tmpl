@@ -61,6 +61,9 @@
 [includeIf "gitdir:~/work/cearley/"]
     path = ~/.gitconfig-personal
 
+[includeIf "gitdir:~/work/claude-session-index/"]
+    path = ~/.gitconfig-personal
+
 {{- if and (has "dev" .tags) .has_keepassxc_db (ne .azure_devops_org_personal "") }}
 [includeIf "gitdir:~/personal/azure/"]
     path = ~/.gitconfig-azure-personal
