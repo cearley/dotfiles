@@ -15,23 +15,29 @@
 #
 # Usage: scan-claude-plugin-skills
 set -euo pipefail
-{{- $sourceDir := .chezmoi.sourceDir }}
 {{- $profiles := includeTemplate "profile-list" . | fromJson }}
 
-source "{{ $sourceDir }}/scripts/shared-utils.sh"
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/skillspector-utils.sh"
 
 if ! require_tools claude skillspector jq; then
     exit 1
 fi
 
-report_dir="$HOME/.claude/.skillspector-reports/remote-plugins"
-mkdir -p "$report_dir"
-baseline_dir="{{ $sourceDir }}/scripts/skillspector-baselines"
+baseline_dir="$HOME/.local/lib/skillspector-baselines"
 
-# Skipped by suffix: this repo's own local marketplace (already scanned, from source, by
-# darwin-36-5) and Anthropic's first-party marketplaces (different trust tier, near-zero
-# signal, not worth the runtime).
-EXCLUDED_SUFFIXES=("@{{ includeTemplate "local-marketplace-name" . }}" "@claude-plugins-official" "@anthropic-plugin-directory")
+# Skipped by suffix (this repo's own local marketplace, already scanned from source by
+# darwin-36-5, and Anthropic's first-party marketplaces -- different trust tier,
+# near-zero signal, not worth the runtime): any "@..." line in the shared exclude file.
+exclude_file="$HOME/.local/lib/skillspector-exclude.txt"
+EXCLUDED_SUFFIXES=()
+if [ -f "$exclude_file" ]; then
+    while IFS= read -r line; do
+        case "$line" in
+            @*) EXCLUDED_SUFFIXES+=("$line") ;;
+        esac
+    done <"$exclude_file"
+fi
 
 print_message "info" "Scanning installed remote Claude Code plugins for skill risk (--no-llm)..."
 
@@ -39,6 +45,8 @@ _scan_profile_plugins() {
     local env_dir="$1"
     local profile_name
     profile_name="$(basename "$env_dir")"
+    local report_dir="$env_dir/.skillspector-reports/remote-plugins"
+    mkdir -p "$report_dir"
 
     local plugins_json
     plugins_json="$(run_claude_in_env "$env_dir" plugins list --json 2>/dev/null)" || return 0
@@ -82,4 +90,4 @@ _scan_profile_plugins() {
 
 for_each_claude_env _scan_profile_plugins{{ range $profiles }} "{{ .dir }}"{{ end }}
 
-print_message "success" "Remote plugin skill scan complete. Full reports in $report_dir"
+print_message "success" "Remote plugin skill scan complete. Full reports under each profile's .skillspector-reports/remote-plugins/"

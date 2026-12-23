@@ -1,3 +1,4 @@
+{{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
 # SkillSpector baseline for this repo's setup-memory-workflow skill
 # (home/dot_claude/skills/setup-memory-workflow).
 # Every entry below was manually verified against source on 2026-12-22 and confirmed
@@ -89,3 +90,5 @@ fingerprints:
     reason: >-
       Coverage note that assets/save-session-skill.md.template was only partially
       inspected, not a security finding.
+
+{{ end -}}

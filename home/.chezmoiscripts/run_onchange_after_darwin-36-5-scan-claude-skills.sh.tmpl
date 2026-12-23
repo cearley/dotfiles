@@ -21,6 +21,15 @@
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+# The skillspector helper and its baselines are sourced from their *deployed* location
+# ($HOME/.local/lib/...), not the source tree: they're plain target files chezmoi renders
+# on every apply, and a run_onchange_after_ script is guaranteed to run after all such
+# targets are written in the same apply (see openspec/specs/script-execution/spec.md,
+# "Execution Timing"). This also keeps the baseline YAML readable as-is — the source-tree
+# copies carry an unrendered Go-template guard at top/bottom and aren't valid YAML on
+# their own.
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/skillspector-utils.sh"
 
 if ! command_exists skillspector || ! command_exists jq; then
     print_message "info" "skillspector or jq not found on PATH; skipping skill security scan."
@@ -42,14 +51,34 @@ print_message "info" "Running SkillSpector static scan (--no-llm) on chezmoi-man
 # --fail-on-findings, and a finding shouldn't block the apply.
 report_dir="$HOME/.claude/.skillspector-reports"
 mkdir -p "$report_dir"
-baseline_dir="{{ .chezmoi.sourceDir -}}/scripts/skillspector-baselines"
+baseline_dir="$HOME/.local/lib/skillspector-baselines"
 
-skillspector_scan_and_summarize "Claude Code skills" "$HOME/.claude/skills" "$report_dir/claude-skills.json" "$baseline_dir"
+# A CAUTION/DO_NOT_INSTALL recommendation gets a .warning stamp for darwin-99 to surface
+# at the end of the apply, the same way record_script_failure's .pending stamp already
+# does for failures -- otherwise the summary line printed above scrolls past unseen.
+# Stamp name includes the report's basename so multiple flagged scans in this same script
+# don't overwrite each other's warning.
+_warn_if_flagged() {
+    local report="$1"
+    [ -f "$report" ] || return 0
+    local rec
+    rec="$(jq -r '.risk_recommendation' "$report")"
+    if [ "$rec" = "CAUTION" ] || [ "$rec" = "DO_NOT_INSTALL" ]; then
+        record_script_warning "darwin-36-5-scan-claude-skills-$(basename "${report%.json}")" \
+            "skillspector flagged a skill ($rec) — see $report"
+    fi
+}
+
+skills_report="$report_dir/claude-skills.json"
+skillspector_scan_and_summarize "Claude Code skills" "$HOME/.claude/skills" "$skills_report" "$baseline_dir"
+_warn_if_flagged "$skills_report"
 
 for skills_dir in "$HOME/.local/share/claude-plugins/plugins"/*/skills; do
     [ -d "$skills_dir" ] || continue
     plugin_name="$(basename "$(dirname "$skills_dir")")"
-    skillspector_scan_and_summarize "Plugin: $plugin_name" "$skills_dir" "$report_dir/plugin-$plugin_name.json" "$baseline_dir"
+    plugin_report="$report_dir/plugin-$plugin_name.json"
+    skillspector_scan_and_summarize "Plugin: $plugin_name" "$skills_dir" "$plugin_report" "$baseline_dir"
+    _warn_if_flagged "$plugin_report"
 done
 
 print_message "success" "SkillSpector scan complete. Full reports in $report_dir"

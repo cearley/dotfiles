@@ -43,4 +43,3 @@ home/dot_local/bin/executable_check-claude-overrides.tmpl
 home/dot_local/bin/executable_jev_curl_test.tmpl
 home/dot_local/bin/executable_mcp-env-wrapper.tmpl
 home/dot_local/lib/audit-claude-code.sh.tmpl
-home/scripts/shared-utils.sh

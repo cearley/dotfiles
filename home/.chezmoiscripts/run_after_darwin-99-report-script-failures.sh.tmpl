@@ -16,17 +16,23 @@ stamp_dir="$HOME/.local/state/chezmoi-scripts"
 
 shopt -s nullglob
 pending=("$stamp_dir"/*.pending)
+warnings=("$stamp_dir"/*.warning)
 shopt -u nullglob
 
-if [ ${#pending[@]} -eq 0 ]; then
-    exit 0
+if [ ${#pending[@]} -gt 0 ]; then
+    print_message "warning" "Some scripts failed during this apply and will run again on the next 'chezmoi apply':"
+    for file in "${pending[@]}"; do
+        print_message "warning" "  $(basename "$file" .pending) — failed at $(cat "$file")"
+        rm -f "$file"
+    done
+    print_message "tip" "Scroll up to each script's output for the error details."
 fi
 
-print_message "warning" "Some scripts failed during this apply and will run again on the next 'chezmoi apply':"
-for file in "${pending[@]}"; do
-    print_message "warning" "  $(basename "$file" .pending) — failed at $(cat "$file")"
-    rm -f "$file"
-done
-print_message "tip" "Scroll up to each script's output for the error details."
-
+if [ ${#warnings[@]} -gt 0 ]; then
+    print_message "warning" "Additional warnings from this apply:"
+    for file in "${warnings[@]}"; do
+        print_message "warning" "  $(basename "$file" .warning): $(cat "$file")"
+        rm -f "$file"
+    done
+fi
 {{ end -}}

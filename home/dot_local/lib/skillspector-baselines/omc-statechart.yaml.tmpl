@@ -1,3 +1,4 @@
+{{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
 # SkillSpector baseline for OMC's `statechart` skill (oh-my-claudecode plugin,
 # cached at <profile>/plugins/cache/omc/oh-my-claudecode/<version>/skills/statechart).
 # Every entry below was manually verified against source on 2026-12-22 and confirmed
@@ -104,3 +105,5 @@ fingerprints:
       Coverage note that scripts/statechart.ts was only partially inspected, not a
       security finding; the rest of the scripts/ tree is covered by the other entries
       verified in this baseline.
+
+{{ end -}}

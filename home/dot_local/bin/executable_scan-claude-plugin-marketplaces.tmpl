@@ -14,10 +14,10 @@
 #
 # Usage: scan-claude-plugin-marketplaces
 set -euo pipefail
-{{- $sourceDir := .chezmoi.sourceDir }}
 {{- $claudeCode := index $.packages.darwin.ai.agents "claude_code" }}
 
-source "{{ $sourceDir }}/scripts/shared-utils.sh"
+# shellcheck source=/dev/null
+source "$HOME/.local/lib/skillspector-utils.sh"
 
 if ! require_tools skillspector jq git; then
     exit 1
@@ -35,9 +35,18 @@ MARKETPLACES+=("{{ . }}")
 
 # Skipped: this repo's own local marketplace (already scanned, from source, by
 # darwin-36-5) and Anthropic's first-party marketplaces (different trust tier, near-zero
-# signal, not worth it for a catalog this size). $HOME is expanded by bash itself when
-# MARKETPLACES was populated above, so compare against the expanded form here too.
-EXCLUDED_SPECS=("$HOME/.local/share/claude-plugins" "anthropics/skills" "anthropics/claude-plugins-official")
+# signal, not worth it for a catalog this size). Any non-"@..." line in the shared
+# exclude file (the "@..." lines are piece 2's plugin-id suffix matches, not specs).
+exclude_file="$HOME/.local/lib/skillspector-exclude.txt"
+EXCLUDED_SPECS=()
+if [ -f "$exclude_file" ]; then
+    while IFS= read -r line; do
+        case "$line" in
+            '' | '#'* | @*) continue ;;
+            *) EXCLUDED_SPECS+=("$line") ;;
+        esac
+    done <"$exclude_file"
+fi
 
 print_message "info" "Scanning declared marketplace catalogs for skill risk (--no-llm)..."
 
@@ -94,10 +103,13 @@ _scan_marketplace() {
                 dirname "$(dirname "$f")"
             done |
             while IFS= read -r c; do
-                case "$c" in
-                    "$root" | "$root"/*) printf '%s\n' "$c" ;;
-                    *) printf '%s\n' "$root" ;;
-                esac
+                # if/[[, not case: macOS system /bin/bash (3.2) mis-parses a case arm with
+                # an alternation pattern when nested inside a $(...) command substitution.
+                if [[ "$c" == "$root" || "$c" == "$root"/* ]]; then
+                    printf '%s\n' "$c"
+                else
+                    printf '%s\n' "$root"
+                fi
             done | sort -u
     )"
     [ -n "$containers" ] || {
