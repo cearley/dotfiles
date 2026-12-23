@@ -109,7 +109,14 @@ _skillspector_cache_key() {
     {
         skillspector --version 2>/dev/null
         find "$scan_path" -type f -print0 2>/dev/null | sort -z | xargs -0 shasum -a 256 2>/dev/null
-        [ -n "$baseline_file" ] && [ -f "$baseline_file" ] && shasum -a 256 "$baseline_file"
+        # An `if`, not a bare `&&` chain: this is the group's last statement, so its own
+        # exit status becomes the group's -- a bare chain is false (exit 1) whenever no
+        # baseline_file is passed (every real caller), which under pipefail propagates as
+        # the whole pipeline's exit status and, since the caller assigns it directly
+        # (new_key="$(_skillspector_cache_key ...)"), kills the script under set -e.
+        if [ -n "$baseline_file" ] && [ -f "$baseline_file" ]; then
+            shasum -a 256 "$baseline_file"
+        fi
     } | shasum -a 256 | awk '{print $1}'
 }
 
