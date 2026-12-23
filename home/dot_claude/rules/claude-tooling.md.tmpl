@@ -57,6 +57,19 @@ Each resolves as `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/<name>`, except `.claude.j
 When an audit, health check, or cleanup could mean every profile rather than just the active
 one, ask which is wanted before running.
 
+## Creating New Skills or Rules
+
+Creating a *new* skill or rule — not editing an existing one — needs the same discipline, but
+neither usual safety net catches it. `chezmoi-tooling-guard`'s Edit/Write check only denies a
+write when `chezmoi managed` already recognizes the target path; a path with no corresponding
+file yet under `{{ $sourceDir }}/dot_claude/` is, by definition, not yet managed, so the guard
+silently allows it. This rule's own path-scoped auto-load is no backstop either — observed not
+to fire for a `Write` that created a brand-new file at an exact match for this rule's own
+frontmatter glob (`~/.claude-personal/skills/verify/SKILL.md`): this file's body never appeared
+in context before it was explicitly `Read`. So always author new skill/rule content directly
+under `{{ $sourceDir }}/dot_claude/skills/` or `{{ $sourceDir }}/dot_claude/rules/` and `chezmoi
+apply` it — never create it first under a deployed `~/.claude*/` path and move it later.
+
 ## Checking for Override Drift
 
 A profile's live `settings.json` can carry `skillOverrides`/`enabledPlugins` entries, or

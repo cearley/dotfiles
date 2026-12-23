@@ -125,6 +125,60 @@ test('Edit of an unmanaged file is left alone', async ($, on) => {
   expect(result.decision).toBe('allow');
 });
 
+test('Write of a brand-new, not-yet-chezmoi-tracked file under skills/ is asked about', async ($, on) => {
+  // Regression test: a new skill override written straight to the deployed
+  // path instead of dot_claude/skills/ used to go through silently --
+  // chezmoi managed has nothing to flag for a path with no source-tree
+  // mapping yet.
+  const target = `${HOME}/.claude-personal/skills/verify/SKILL.md`;
+  envMocks(on, {});
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Write', input: { file_path: target } });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('dot_claude/skills');
+});
+
+test('Write of a brand-new, not-yet-chezmoi-tracked file under rules/ is asked about', async ($, on) => {
+  const target = `${HOME}/.claude/rules/some-new-rule.md`;
+  envMocks(on, {});
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Write', input: { file_path: target } });
+
+  expect(result.decision).toBe('ask');
+  expect(result.reason).toContain('dot_claude/rules');
+});
+
+test('Bash: writing a brand-new, not-yet-chezmoi-tracked file under skills/ is asked about too', async ($, on) => {
+  const target = `${HOME}/.claude-personal/skills/verify/SKILL.md`;
+  envMocks(on, {});
+  fsMocks(on);
+
+  const result = await $.tool.check({
+    tool: 'Bash',
+    input: { command: `cat <<EOF > ${target}\nnew skill\nEOF` },
+  });
+
+  expect(result.decision).toBe('ask');
+});
+
+test('an unmanaged file outside skills/ or rules/ is still left alone (no new noise)', async ($, on) => {
+  // Not a regression test for existing behavior (that's covered by "Edit of
+  // an unmanaged file is left alone" below) -- this one specifically guards
+  // against widening the skills/rules check to the rest of .claude*/, where
+  // settings.json, plugins/, projects/ and plans/ are legitimately
+  // profile-local and never chezmoi-managed.
+  const target = `${HOME}/.claude-personal/projects/some-project/memory/some-note.md`;
+  envMocks(on, {});
+  fsMocks(on);
+
+  const result = await $.tool.check({ tool: 'Write', input: { file_path: target } });
+
+  expect(result.decision).toBe('allow');
+});
+
 test('a path outside any .claude*/dot_claude*/ tree is out of scope', async ($, on) => {
   envMocks(on, {});
   fsMocks(on);

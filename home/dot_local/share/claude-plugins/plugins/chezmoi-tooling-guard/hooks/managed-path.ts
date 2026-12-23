@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code';
 import { escapeRe } from './env';
+import { unmanagedSkillsOrRulesVerdict } from './skills-rules';
 import type { Verdict } from './verdict';
 
 // Chezmoi-managed-file/key verdict: decides whether a path is even in scope,
@@ -9,7 +10,9 @@ import type { Verdict } from './verdict';
 // differently: a Write to a managed file is always denied; an Edit is denied
 // only when a managed key is touched. Also covers a second, Bash-only way
 // this same modify_ merge model gets corrupted: `chezmoi add`/`re-add`
-// targeting a profile settings.json directly (see checkChezmoiAddCommand).
+// targeting a profile settings.json directly (see checkChezmoiAddCommand),
+// and a third, distinct from both -- a brand-new, not-yet-tracked file under
+// skills/ or rules/ (see skills-rules.ts).
 
 function dirname(p: string): string {
   const idx = p.lastIndexOf('/');
@@ -103,7 +106,7 @@ export async function checkManagedPath(
   if (!managedResult) {
     return { decision: 'ask', reason: "chezmoi isn't reachable, so managed-file detection is disabled for this call -- treat this edit with extra care." };
   }
-  if (managedResult.exitCode !== 0 || !managedResult.stdout.trim()) return undefined; // not chezmoi-managed
+  if (managedResult.exitCode !== 0 || !managedResult.stdout.trim()) return unmanagedSkillsOrRulesVerdict($, realPath, home); // not chezmoi-managed
 
   const sourceResult = await $.process.run(['chezmoi', 'source-path', realPath]).catch(() => undefined);
   const sourcePath = sourceResult?.exitCode === 0 ? sourceResult.stdout.trim() : undefined;

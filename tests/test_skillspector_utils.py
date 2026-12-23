@@ -10,8 +10,8 @@ this freshly-rendered copy regardless of what (if anything) is actually deployed
 
 Only pure, offline-safe functions are covered here: no skillspector/git/claude subprocess is
 ever actually invoked. _resolve_spec's clone path and scan_and_summarize/run_bounded_parallel
-(both of which do invoke skillspector) are exercised live by running the real tools instead
-(see the session's verification notes), not by this file.
+(both of which do invoke skillspector) are exercised live by running the real tools instead,
+not by this file.
 """
 
 from __future__ import annotations
@@ -203,9 +203,9 @@ class TestBuildUnit:
         assert unit is None
 
     def test_distinct_install_paths_never_collide_on_report_filename(self, skills_tool, tmp_path):
-        # Regression test for the real bug found this session: a plugin_id with multiple
-        # installed versions (different scope/project pins) must get distinct report paths,
-        # or whichever scanned last silently invalidates every other version's cache entry.
+        # Regression test: a plugin_id with multiple installed versions (different
+        # scope/project pins) must get distinct report paths, or whichever scanned
+        # last silently invalidates every other version's cache entry.
         path_a = self._plugin_dir(tmp_path, "version-a")
         path_b = self._plugin_dir(tmp_path, "version-b")
         unit_a = skills_tool._build_unit("oh-my-claudecode@omc", path_a, "default", tmp_path)

@@ -58,3 +58,6 @@ Use `modify_` prefix for files where you only manage specific keys (e.g., JSON c
 {{- end }}
 ```
 ⚠️ **Never** use `output "command" "-v"` - it fails if command doesn't exist. Use `lookPath` instead.
+
+**Filesystem case sensitivity (Python scripts under `home/`):**
+This machine's default APFS volumes are case-insensitive. `Path.rglob("SKILL.md")` (or any case-sensitive-looking pattern) still matches `skill.md` regardless of the pattern's own casing — pass `case_sensitive=True` explicitly (Python 3.12+) to get real case-sensitive matching. Discovered the hard way when a stray lowercase `commands/skill.md` (unrelated to the glob's intent) matched a pattern meant to find only `SKILL.md`.
