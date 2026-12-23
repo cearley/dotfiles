@@ -1,93 +1,171 @@
-#!/bin/bash
-# scan-claude-plugin-skills — SkillSpector static scan (--no-llm) of every remote Claude
-# Code plugin's skills actually installed in any configured profile. Read-only: never
-# installs, removes, or modifies any plugin or skill.
-#
-# Complements run_onchange_after_darwin-36-5-scan-claude-skills.sh.tmpl, which already
-# scans chezmoi-managed skills (home/dot_claude/skills + this repo's own local
-# claude-plugins marketplace) on every `chezmoi apply`. Remote marketplace plugins aren't
-# chezmoi-content-controlled — multiple cached versions pile up with no stable "active"
-# marker on disk, and they change independently of `chezmoi apply` (via `claude plugin
-# update`) — so this is a separate, manually-run tool instead of another apply-time hook.
-#
-# Rendered by chezmoi from {{ .chezmoi.sourceDir }}/dot_local/bin/executable_scan-claude-plugin-skills.tmpl —
-# edit the source template, then `chezmoi apply`.
-#
-# Usage: scan-claude-plugin-skills
-set -euo pipefail
+#!/usr/bin/env python3
+"""scan-claude-plugin-skills — SkillSpector static scan (--no-llm) of every remote Claude
+Code plugin's skills actually installed in any configured profile. Read-only: never
+installs, removes, or modifies any plugin or skill.
+
+Complements run_onchange_after_darwin-36-5-scan-claude-skills.sh.tmpl, which already scans
+chezmoi-managed skills (home/dot_claude/skills + this repo's own local claude-plugins
+marketplace) on every `chezmoi apply`. Remote marketplace plugins aren't chezmoi-content-
+controlled -- multiple cached versions pile up with no stable "active" marker on disk, and
+they change independently of `chezmoi apply` (via `claude plugin update`) -- so this is a
+separate, manually-run tool instead of another apply-time hook.
+
+Content-hash cached (skillspector_utils.scan_and_summarize) and parallelized across every
+plugin in every profile at once, bounded to the machine's CPU count.
+
+Rendered by chezmoi from this file's own .tmpl source under dot_local/bin/ -- edit the
+source template, then `chezmoi apply`.
+
+Usage: scan-claude-plugin-skills
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, os.path.expanduser("~/.local/lib"))
+from skillspector_utils import (  # noqa: E402 -- must follow the sys.path insert above
+    Baseline,
+    cpu_count,
+    for_each_claude_env,
+    print_message,
+    require_tools,
+    run_bounded_parallel,
+    run_claude_in_env,
+    scan_and_summarize,
+)
+
 {{- $profiles := includeTemplate "profile-list" . | fromJson }}
+{{- $dirs := list }}
+{{- range $profiles }}
+  {{- $dirs = append $dirs .dir }}
+{{- end }}
 
-# shellcheck source=/dev/null
-source "$HOME/.local/lib/skillspector-utils.sh"
+PROFILE_DIRS: list[str] = [
+{{- range $dirs }}
+    "{{ . }}",
+{{- end }}
+]
 
-if ! require_tools claude skillspector jq; then
-    exit 1
-fi
+BASELINE_DIR = Path.home() / ".local" / "lib" / "skillspector-baselines"
+EXCLUDE_FILE = Path.home() / ".local" / "lib" / "skillspector-exclude.txt"
+MAX_SKILLS = 128
 
-baseline_dir="$HOME/.local/lib/skillspector-baselines"
 
-# Skipped by suffix (this repo's own local marketplace, already scanned from source by
-# darwin-36-5, and Anthropic's first-party marketplaces -- different trust tier,
-# near-zero signal, not worth the runtime): any "@..." line in the shared exclude file.
-exclude_file="$HOME/.local/lib/skillspector-exclude.txt"
-EXCLUDED_SUFFIXES=()
-if [ -f "$exclude_file" ]; then
-    while IFS= read -r line; do
-        case "$line" in
-            @*) EXCLUDED_SUFFIXES+=("$line") ;;
-        esac
-    done <"$exclude_file"
-fi
+def _load_excluded_suffixes() -> list[str]:
+    """Plugin-id suffixes to skip: any "@..." line in the shared exclude file -- this repo's
+    own local marketplace (already scanned, from source, by darwin-36-5) and Anthropic's
+    first-party marketplaces (different trust tier, near-zero signal, not worth the runtime).
+    """
+    if not EXCLUDE_FILE.is_file():
+        return []
+    return [line for line in EXCLUDE_FILE.read_text().splitlines() if line.startswith("@")]
 
-print_message "info" "Scanning installed remote Claude Code plugins for skill risk (--no-llm)..."
 
-_scan_profile_plugins() {
-    local env_dir="$1"
-    local profile_name
-    profile_name="$(basename "$env_dir")"
-    local report_dir="$env_dir/.skillspector-reports/remote-plugins"
-    mkdir -p "$report_dir"
+def _resolve_install_path(plugin: dict[str, Any], seen: set[tuple[str, str]]) -> tuple[str, Path] | None:
+    """Validate and dedupe one plugin row's (id, installPath); None if it should be skipped.
 
-    local plugins_json
-    plugins_json="$(run_claude_in_env "$env_dir" plugins list --json 2>/dev/null)" || return 0
-    [ -n "$plugins_json" ] || return 0
+    A plugin gets one `plugins list` row per scope/project it's enabled in; many rows share
+    the same installPath (same version, multiple projects) -- scan each distinct
+    (id, installPath) pair only once per profile. Resolving the symlink also handles a
+    version-alias symlink (observed: a project-scope pin can point at a directory that's
+    just a symlink to the real cached version) -- skillspector refuses to scan through one.
+    """
+    plugin_id: str = plugin.get("id", "")
+    install_path_raw: str = plugin.get("installPath", "")
+    if not plugin_id or not install_path_raw or not Path(install_path_raw).is_dir():
+        return None
+    install_path = Path(install_path_raw).resolve()
+    seen_key = (plugin_id, str(install_path))
+    if seen_key in seen:
+        return None
+    seen.add(seen_key)
+    return plugin_id, install_path
 
-    local plugin_id install_path seen=""
-    while IFS=$'\t' read -r plugin_id install_path; do
-        [ -n "$plugin_id" ] || continue
 
-        local suffix excluded=false
-        for suffix in "${EXCLUDED_SUFFIXES[@]}"; do
-            [[ "$plugin_id" == *"$suffix" ]] && excluded=true && break
-        done
-        [ "$excluded" = true ] && continue
+def _build_unit(plugin_id: str, install_path: Path, profile_name: str, report_dir: Path) -> dict[str, Any] | None:
+    """Build one scan unit for a validated, deduped plugin, or None if it has no skills.
 
-        [ -n "$install_path" ] && [ -d "$install_path" ] || continue
-        # Resolve a version-alias symlink (observed: a project-scope pin can point at a
-        # directory that's just a symlink to the real cached version) -- skillspector
-        # refuses to scan through a symlinked parent, and this also lets two scope/project
-        # rows pinned to what's actually the same version dedupe below.
-        install_path="$(realpath "$install_path" 2>/dev/null)" || continue
+    A plugin_id can resolve to several distinct install paths at once (observed: multiple
+    cached versions of the same plugin, each pinned by a different scope/project) -- the
+    report filename includes a short hash of install_path so those don't collide into one
+    report, which would otherwise make caching effectively never hit (whichever version
+    scanned last would keep invalidating the others' cache key).
+    """
+    scan_root = install_path / "skills" if (install_path / "skills").is_dir() else install_path
+    has_manifest = any(
+        len(p.relative_to(scan_root).parts) <= 2 for p in scan_root.rglob("SKILL.md", case_sensitive=True)
+    )
+    if not has_manifest:
+        return None
 
-        # A plugin gets one `plugins list` row per scope/project it's enabled in; many
-        # rows share the same installPath (same version, multiple projects) -- scan each
-        # distinct (id, installPath) pair only once per profile.
-        local seen_key="${plugin_id}"$'\t'"${install_path}"
-        printf '%s\n' "$seen" | grep -qxF "$seen_key" && continue
-        seen="${seen}${seen_key}"$'\n'
+    marketplace_name = plugin_id.split("@", 1)[-1]
+    path_hash = hashlib.sha256(str(install_path).encode()).hexdigest()[:8]
+    safe_id = f"{plugin_id.replace('@', '_').replace('/', '_')}-{path_hash}"
+    return {
+        "label": f"{profile_name}: {plugin_id}",
+        "scan_path": scan_root,
+        "report_path": report_dir / f"{profile_name}-{safe_id}.json",
+        "baseline": Baseline(BASELINE_DIR, marketplace_name),
+        "max_skills": MAX_SKILLS,
+    }
 
-        local scan_root="$install_path"
-        [ -d "$install_path/skills" ] && scan_root="$install_path/skills"
 
-        find "$scan_root" -mindepth 1 -maxdepth 2 -iname "SKILL.md" -print -quit 2>/dev/null | grep -q . || continue
+def _collect_profile_units(env_dir: Path, excluded_suffixes: list[str]) -> list[dict[str, Any]]:
+    """Collect scan units for one profile: cheap (claude CLI call + filesystem checks), no
+    skillspector invocation.
+    """
+    profile_name = env_dir.name
+    report_dir = env_dir / ".skillspector-reports" / "remote-plugins"
+    report_dir.mkdir(parents=True, exist_ok=True)
 
-        local marketplace_name="${plugin_id#*@}"
-        local safe_id="${plugin_id//[@\/]/_}"
-        skillspector_scan_and_summarize "$profile_name: $plugin_id" "$scan_root" \
-            "$report_dir/${profile_name}-${safe_id}.json" "$baseline_dir" "$marketplace_name" 128
-    done < <(echo "$plugins_json" | jq -r '.[] | "\(.id)\t\(.installPath // "")"')
-}
+    result = run_claude_in_env(env_dir, "plugins", "list", "--json")
+    if result.returncode != 0 or not result.stdout.strip():
+        return []
+    try:
+        plugins: list[dict[str, Any]] = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return []
 
-for_each_claude_env _scan_profile_plugins{{ range $profiles }} "{{ .dir }}"{{ end }}
+    units: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for plugin in plugins:
+        plugin_id = plugin.get("id", "")
+        if not plugin_id or any(plugin_id.endswith(suffix) for suffix in excluded_suffixes):
+            continue
+        resolved = _resolve_install_path(plugin, seen)
+        if resolved is None:
+            continue
+        unit = _build_unit(resolved[0], resolved[1], profile_name, report_dir)
+        if unit is not None:
+            units.append(unit)
+    return units
 
-print_message "success" "Remote plugin skill scan complete. Full reports under each profile's .skillspector-reports/remote-plugins/"
+
+def main() -> int:
+    if not require_tools("claude", "skillspector"):
+        return 1
+
+    print_message("info", "Scanning installed remote Claude Code plugins for skill risk (--no-llm)...")
+    excluded_suffixes = _load_excluded_suffixes()
+
+    units: list[dict[str, Any]] = []
+    for env_dir in for_each_claude_env(PROFILE_DIRS):
+        units.extend(_collect_profile_units(env_dir, excluded_suffixes))
+
+    run_bounded_parallel(units, scan_and_summarize, cpu_count())
+
+    print_message(
+        "success",
+        "Remote plugin skill scan complete. Full reports under each profile's .skillspector-reports/remote-plugins/",
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

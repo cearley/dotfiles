@@ -99,6 +99,20 @@ color_for_recommendation() {
     esac
 }
 
+# Content-hash cache key for a scan unit: the installed skillspector version (so an upgrade
+# invalidates every cached entry automatically) + a stable hash of every file's content under
+# scan_path + the baseline file's own hash when one applies (so editing a baseline invalidates
+# its cached entries too). shasum, not sha256sum -- macOS ships the former, not the latter.
+# Usage: _skillspector_cache_key <scan_path> [<baseline_file>]
+_skillspector_cache_key() {
+    local scan_path="$1" baseline_file="${2:-}"
+    {
+        skillspector --version 2>/dev/null
+        find "$scan_path" -type f -print0 2>/dev/null | sort -z | xargs -0 shasum -a 256 2>/dev/null
+        [ -n "$baseline_file" ] && [ -f "$baseline_file" ] && shasum -a 256 "$baseline_file"
+    } | shasum -a 256 | awk '{print $1}'
+}
+
 # Scan a skill tree with `skillspector --no-llm --recursive`, write the full JSON report to
 # disk, and print a condensed, colorized summary instead of the raw terminal report.
 # Colored by recommendation (SAFE=green, CAUTION=yellow, DO_NOT_INSTALL=red), not severity --
@@ -109,6 +123,12 @@ color_for_recommendation() {
 # while the scan runs (skipped off a terminal; a real percentage would need skillspector's
 # noisy --verbose output). baseline_dir may be empty (no baseline concept for this caller) --
 # the recheck is then always skipped.
+#
+# Content-hash cached: if scan_path (and baseline, when applicable) hasn't changed since the
+# last successful scan, the skillspector subprocess is skipped entirely and the existing
+# report is reused (summary line tagged "(cached, unchanged)"). The cache key is only written
+# after a scan that actually produced a report, so an interrupted/failed scan always retries
+# next time. Set SKILLSPECTOR_FORCE_RESCAN=1 to bypass the cache check unconditionally.
 # Usage: skillspector_scan_and_summarize <label> <scan_path> <report_path> [baseline_dir] \
 #            [baseline_prefix] [max_skills=32]
 skillspector_scan_and_summarize() {
@@ -116,18 +136,27 @@ skillspector_scan_and_summarize() {
     local baseline_prefix="${5:-}" max_skills="${6:-32}"
     local NC='\033[0m'
 
-    skillspector scan "$scan_path" --recursive --no-llm --max-skills "$max_skills" \
-        --format json --output "$report" >/dev/null 2>&1 &
-    local pid=$! spin='-\|/' i=0
-    if [ -t 1 ]; then
-        while kill -0 "$pid" 2>/dev/null; do
-            printf '\r%s Scanning %s... (%ds)' "${spin:i%4:1}" "$label" "$((i / 10))"
-            i=$((i + 1))
-            sleep 0.1
-        done
-        printf '\r\033[K'
+    local cache_file="${report}.cachekey" new_key cached=false
+    new_key="$(_skillspector_cache_key "$scan_path")"
+    if [ -z "${SKILLSPECTOR_FORCE_RESCAN:-}" ] && [ -f "$report" ] && [ -f "$cache_file" ] &&
+        [ "$(cat "$cache_file")" = "$new_key" ]; then
+        cached=true
+    else
+        skillspector scan "$scan_path" --recursive --no-llm --max-skills "$max_skills" \
+            --format json --output "$report" >/dev/null 2>&1 &
+        local pid=$! spin='-\|/' i=0
+        if [ -t 1 ]; then
+            while kill -0 "$pid" 2>/dev/null; do
+                printf '\r%s Scanning %s... (%ds)' "${spin:i%4:1}" "$label" "$((i / 10))"
+                i=$((i + 1))
+                sleep 0.1
+            done
+            printf '\r\033[K'
+        fi
+        wait "$pid" || true
+
+        [ -f "$report" ] && printf '%s' "$new_key" >"$cache_file"
     fi
-    wait "$pid" || true
 
     [ -f "$report" ] || {
         print_message "info" "$label: no report produced."
@@ -138,6 +167,7 @@ skillspector_scan_and_summarize() {
     severity="$(jq -r '.risk_severity' "$report")"
     recommendation="$(jq -r '.risk_recommendation' "$report")"
     summary_line="$label: $severity / $recommendation (full report: $report)"
+    [ "$cached" = true ] && summary_line="$summary_line (cached, unchanged)"
     color="$(color_for_recommendation "$recommendation")"
     if [ -t 1 ] && [ -n "$color" ]; then
         print_message "info" "$(printf "%b%s%b" "$color" "$summary_line" "$NC")"

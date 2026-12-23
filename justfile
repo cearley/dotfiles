@@ -23,6 +23,22 @@ default:
 lint-sh *files:
     tests/lint-shell {{ if files == "" { "--all" } else { files } }}
 
+# Lint Python files (all, or pass specific files) -- ruff, pyright, pylint, complexipy via uvx
+lint-py *files:
+    tests/lint-python {{ if files == "" { "--all" } else { files } }}
+
+# Apply ruff's safe fixes and formatting to plain home/**/*.py (never *.py.tmpl -- same reason
+# `fmt` never runs shfmt on a .sh.tmpl: it would corrupt the Go template syntax). A *.py.tmpl
+# needs its *source* hand-edited; use `just lint-py <file>` against it to see findings.
+fix-py *files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    files=({{ files }})
+    [ ${#files[@]} -eq 0 ] && files=($(find home -name '*.py' -type f))
+    [ ${#files[@]} -eq 0 ] && exit 0
+    uvx ruff@0.17.6 check --config pyproject.toml --fix "${files[@]}" || true
+    uvx ruff@0.17.6 format --config pyproject.toml "${files[@]}"
+
 # Install a TS plugin's devDependencies (bun), if not already present. Defaults to
 # chezmoi-tooling-guard; pass another plugin's path, e.g. just install-ts home/.../home-repo
 install-ts plugin=ts_plugin:
@@ -68,9 +84,9 @@ lint-ts-ci plugin=ts_plugin: (biome-lint-ts plugin) (format-check-ts plugin) (kn
 lint-ts-all:
     @rc=0; for p in {{ ts_plugins }}; do just lint-ts "$p" || rc=1; done; exit $rc
 
-# Run all linters (runs both; fails if either fails)
+# Run all linters (runs all three; fails if any fails)
 lint:
-    @rc=0; just lint-sh || rc=1; just lint-ts-all || rc=1; exit $rc
+    @rc=0; just lint-sh || rc=1; just lint-py || rc=1; just lint-ts-all || rc=1; exit $rc
 
 # Rewrite plain home/**/*.sh with shfmt (never *.tmpl)
 fmt:

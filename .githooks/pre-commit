@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pre-commit hook: lint staged shell files and templates under home/, and run
+# Pre-commit hook: lint staged shell and Python files/templates under home/, and run
 # `just lint-ts <plugin>` for each TS plugin with staged files.
 # Enable once per clone with `just hooks`. Bypass with --no-verify.
 
@@ -16,6 +16,7 @@ while IFS= read -r f; do files+=("$f"); done < <(git diff --cached --name-only -
 
 rc=0
 tests/lint-shell "${files[@]}" || rc=1
+tests/lint-python "${files[@]}" || rc=1
 for ts_plugin in "${ts_plugins[@]}"; do
 	if printf '%s\n' "${files[@]}" | grep -q "^$ts_plugin/"; then
 		just lint-ts "$ts_plugin" || rc=1

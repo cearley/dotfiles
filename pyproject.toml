@@ -1,0 +1,65 @@
+# Config for the Python quality gate (tests/lint-python), not a packaged project -- this repo
+# is dotfiles, not a Python distribution, so there's no [build-system]/[project] table.
+#
+# Scope: the skillspector Python tooling under home/dot_local/{lib,bin}/ only. tests/lint-python
+# always passes explicit rendered file paths to each tool, bypassing include/exclude discovery,
+# so this file's settings have no effect on this repo's other, unrelated tests/test_*.py files.
+#
+# Tool versions are pinned in tests/lint-python itself (ruff@0.17.6, pyright@1.1.414,
+# pylint@4.1.4, complexipy@9.0.0), run via `uvx` -- same tools, same pins, same config shape as
+# https://github.com/cearley/claude-session-index's justfile, minus its ratchet/baseline system
+# (not needed here: this code is brand new, with no pre-existing debt to grandfather in).
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+preview = true
+explicit-preview-rules = true
+select = [
+    "E", "W", # pycodestyle
+    "F", # pyflakes
+    "I", # isort
+    "B", # bugbear
+    "UP", # pyupgrade
+    "S", # bandit security rules
+    "SIM", # flake8-simplify
+    "RET", # flake8-return
+    "ARG", # unused arguments
+    "PLR", # pylint refactor: function and class size
+    "ANN", # flake8-annotations, including ANN401 (no explicit Any)
+]
+# Cognitive complexity is enforced by complexipy, so C90 is not selected.
+ignore = ["PLR2004"] # magic-value-comparison: noisy for well-known small integers
+extend-select = [
+    "PLR0904", # too-many-public-methods (preview)
+    "PLR1702", # too-many-nested-blocks (preview)
+]
+
+[tool.ruff.lint.pylint]
+max-statements = 35
+max-branches = 8
+max-returns = 4
+# 5 (claude-session-index's value) was too tight for scan_and_summarize's keyword-only
+# options (label/scan_path/report_path/baseline/max_skills/print_lock); 6 fits it exactly.
+max-args = 6
+max-public-methods = 12
+max-nested-blocks = 3
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+reportUnusedVariable = "error"
+reportUnusedImport = "error"
+
+[tool.pylint.main]
+# pylint is used only for the module line ceiling; ruff's PLR* rules cover the rest.
+disable = ["all"]
+enable = ["too-many-lines"]
+
+[tool.pylint.format]
+max-module-lines = 500
+
+[tool.complexipy]
+max-complexity-allowed = 15

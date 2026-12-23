@@ -1,0 +1,325 @@
+{{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
+"""Shared helper for the Python skillspector scan tools (scan-claude-plugin-skills,
+scan-claude-plugin-marketplaces). Deployed to ~/.local/lib/skillspector_utils.py so those
+tools work even if the chezmoi source checkout is deleted ("the delete-the-repo test").
+
+Rendered by chezmoi from {{ .chezmoi.sourceDir }}/dot_local/lib/skillspector_utils.py.tmpl --
+edit the source template, then `chezmoi apply`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess  # noqa: S404 -- PATH-resolved CLI tools (skillspector/claude/git), trusted, same as the bash helper this replaces
+import sys
+import threading
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any, NamedTuple
+
+_EMOJI: dict[str, tuple[str, str]] = {
+    "info": ("🔵 ", "[INFO] "),
+    "success": ("✅ ", "[SUCCESS] "),
+    "warning": ("⚠️  ", "[WARNING] "),
+    "error": ("❌ ", "[ERROR] "),
+    "skip": ("⏭️ ", "[SKIP] "),
+    "tip": ("💡 ", "[TIP] "),
+}
+
+_COLORS: dict[str, str] = {
+    "SAFE": "\033[0;32m",
+    "CAUTION": "\033[0;33m",
+    "DO_NOT_INSTALL": "\033[0;31m",
+}
+NC = "\033[0m"
+
+
+class Baseline(NamedTuple):
+    """Where a flagged skill's post-triage baseline YAML lives, for scan_and_summarize."""
+
+    directory: Path
+    prefix: str = ""
+
+
+def print_message(level: str, message: str) -> None:
+    """Print a message to stderr with consistent emoji/label formatting."""
+    labels = _EMOJI.get(level)
+    if labels is None:
+        return
+    emoji, label = labels
+    prefix = emoji if "UTF-8" in os.environ.get("LANG", "") else label
+    print(f"{prefix}{message}", file=sys.stderr)
+
+
+def color_for_recommendation(recommendation: str | None) -> str:
+    """ANSI color for a skillspector recommendation (SAFE/CAUTION/DO_NOT_INSTALL), or ""."""
+    return _COLORS.get(recommendation or "", "")
+
+
+def require_tools(*names: str) -> bool:
+    """Validate that every named tool is on PATH, printing a message if any are missing."""
+    missing = [name for name in names if shutil.which(name) is None]
+    if missing:
+        print_message("error", f"Required tools missing: {' '.join(missing)}")
+        print_message("info", "Please install missing tools and try again")
+        return False
+    return True
+
+
+def for_each_claude_env(raw_dirs: Iterable[str]) -> Iterator[Path]:
+    """Yield each configured Claude environment directory that actually exists.
+
+    raw_dirs may contain a literal "$HOME"/"~" (chezmoi's profile-list template emits
+    "$HOME/.claude"-style strings meant for a *shell* to expand at runtime; Python needs to
+    do that expansion itself).
+    """
+    for raw_dir in raw_dirs:
+        env_dir = Path(os.path.expandvars(raw_dir)).expanduser()
+        if not env_dir.is_dir():
+            print_message("skip", f"Skipping {env_dir.name} — directory not found")
+            continue
+        yield env_dir
+
+
+def run_claude_in_env(env_dir: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run the claude CLI against one Claude environment directory.
+
+    $HOME/.claude is the unnamed default: claude runs with CLAUDE_CONFIG_DIR removed (not
+    just omitted), because an explicit CLAUDE_CONFIG_DIR=$HOME/.claude puts .claude.json at
+    $HOME/.claude/.claude.json instead of the $HOME/.claude.json that default sessions read.
+    Any other directory is passed as CLAUDE_CONFIG_DIR.
+    """
+    env = os.environ.copy()
+    if env_dir == Path.home() / ".claude":
+        env.pop("CLAUDE_CONFIG_DIR", None)
+    else:
+        env["CLAUDE_CONFIG_DIR"] = str(env_dir)
+    cmd = ["claude", *args]  # noqa: S607 -- PATH-resolved by design, same as require_tools()
+    return subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)  # noqa: S603
+
+
+def cpu_count() -> int:
+    """Available CPU count, falling back to a sane default when undetectable."""
+    return os.cpu_count() or 4
+
+
+# Case-sensitive on purpose, and case_sensitive=True is required to make it so: macOS's
+# default APFS volumes are case-insensitive, so plain rglob("SKILL.md") still matches
+# "skill.md" there regardless of the pattern's own casing. A case-insensitive match also
+# catches unrelated files like a plugin's commands/skill.md (a slash-command definition, not a
+# skill manifest), which turns an entire cloned repo into one giant scan unit via the
+# dirname(dirname(...)) container logic. Every real skill manifest observed in practice uses
+# this exact casing.
+_SKILL_MD_GLOB = "SKILL.md"
+
+
+def find_skill_manifests(root: Path) -> Iterator[Path]:
+    """Yield every SKILL.md under root, recursively."""
+    yield from root.rglob(_SKILL_MD_GLOB, case_sensitive=True)
+
+
+def cache_key(scan_path: Path, baseline_file: Path | None = None) -> str:
+    """Content-hash cache key for a scan unit.
+
+    Hashes the installed skillspector version (so an upgrade invalidates every cached entry
+    automatically) + each file's relative path and content under scan_path + the baseline
+    file's content when one applies (so editing a baseline invalidates its cached entries).
+    Skips .git: when scan_path is a git clone root (a flat-catalog marketplace, where the
+    whole repo is one scan unit), git itself rewrites .git/index and .git/logs/* with local
+    clone timestamps on every clone of the same commit, which would otherwise make the cache
+    key change on every run even though no scanned content actually changed.
+    """
+    hasher = hashlib.sha256()
+    cmd = ["skillspector", "--version"]  # noqa: S607 -- PATH-resolved by design
+    version_result = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    hasher.update(version_result.stdout.encode())
+    for path in sorted(p for p in scan_path.rglob("*") if p.is_file() and ".git" not in p.relative_to(scan_path).parts):
+        hasher.update(str(path.relative_to(scan_path)).encode())
+        hasher.update(path.read_bytes())
+    if baseline_file is not None and baseline_file.is_file():
+        hasher.update(baseline_file.read_bytes())
+    return hasher.hexdigest()
+
+
+def _rescan_with_baseline(
+    scan_path: Path,
+    name: str,
+    report_path: Path,
+    baseline_path: Path,
+) -> tuple[str | None, str | None, float | None, int, str] | None:
+    """Re-scan one flagged skill alone with --baseline for its corrected severity/recommendation.
+
+    Returns the corrected (severity, recommendation, score, issue_count, issue_ids), or None
+    if the rescan failed. Content-hash cached the same way as scan_and_summarize's own scan --
+    this is its own skillspector invocation with its own (skill_path, baseline) inputs, so
+    without this it would re-run, uncached, on every single call regardless of content change.
+    """
+    skill_path = scan_path / name
+    single_report = report_path.with_name(f"{report_path.stem}-{name}-baselined.json")
+    cache_file = single_report.with_name(single_report.name + ".cachekey")
+    new_key = cache_key(skill_path, baseline_path)
+    cached = (
+        not os.environ.get("SKILLSPECTOR_FORCE_RESCAN")
+        and single_report.is_file()
+        and cache_file.is_file()
+        and cache_file.read_text().strip() == new_key
+    )
+    if not cached:
+        cmd = [  # noqa: S607 -- PATH-resolved by design
+            "skillspector",
+            "scan",
+            str(skill_path),
+            "--no-llm",
+            "--format",
+            "json",
+            "--baseline",
+            str(baseline_path),
+            "--output",
+            str(single_report),
+        ]
+        # Not gated on returncode: skillspector exits non-zero whenever the (possibly
+        # baseline-corrected) risk is still elevated -- that's a verdict, not a scan failure, and
+        # treating it as one would permanently skip caching every unit whose corrected severity
+        # stays CRITICAL, same as scan_and_summarize's own cache write only checks the report file.
+        subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+        if not single_report.is_file():
+            return None
+        cache_file.write_text(new_key)
+    single: dict[str, Any] = json.loads(single_report.read_text())
+    assessment: dict[str, Any] = single.get("risk_assessment", {})
+    issues: list[dict[str, Any]] = single.get("issues") or []
+    ids = ", ".join(str(issue.get("id", "")) for issue in issues)
+    return assessment.get("severity"), assessment.get("recommendation"), assessment.get("score"), len(issues), ids
+
+
+def _skill_line(
+    skill: dict[str, Any],
+    scan_path: Path,
+    report_path: Path,
+    baseline: Baseline | None,
+) -> str | None:
+    """Build one flagged skill's summary line, applying a matching baseline recheck first.
+
+    Does no printing itself -- callers run this outside any shared lock, since a baseline
+    recheck is its own (cached, but possibly cache-missing) skillspector subprocess call, and
+    running it while holding a lock shared across a parallel batch would serialize every such
+    recheck across otherwise-independent threads.
+    """
+    issues: list[dict[str, Any]] = skill.get("issues") or []
+    if not issues:
+        return None
+    name: str = skill.get("skill", {}).get("name", "")
+    assessment: dict[str, Any] = skill.get("risk_assessment", {})
+    severity: str | None = assessment.get("severity")
+    recommendation: str | None = assessment.get("recommendation")
+    score: float | None = assessment.get("score")
+    count = len(issues)
+    ids = ", ".join(str(issue.get("id", "")) for issue in issues)
+
+    if baseline is not None and severity == "CRITICAL":
+        baseline_name = f"{baseline.prefix}-{name}.yaml" if baseline.prefix else f"{name}.yaml"
+        baseline_path = baseline.directory / baseline_name
+        if baseline_path.is_file():
+            corrected = _rescan_with_baseline(scan_path, name, report_path, baseline_path)
+            if corrected is not None:
+                severity, recommendation, score, count, ids = corrected
+
+    line = f"  - {name}: {severity}/{recommendation} (score {score}, {count} issue(s): {ids})"
+    line_color = color_for_recommendation(recommendation)
+    return f"{line_color}{line}{NC}" if sys.stdout.isatty() and line_color else line
+
+
+def scan_and_summarize(
+    *,
+    label: str,
+    scan_path: Path,
+    report_path: Path,
+    baseline: Baseline | None = None,
+    max_skills: int = 32,
+    print_lock: threading.Lock | None = None,
+) -> None:
+    """Scan a skill tree with `skillspector --no-llm --recursive`, write the full JSON report
+    to disk, and print a condensed, colorized summary instead of the raw terminal report.
+
+    Content-hash cached: if scan_path hasn't changed since the last successful scan, the
+    skillspector subprocess is skipped entirely and the existing report is reused (summary
+    line tagged "(cached, unchanged)"). The cache key is only written after a scan that
+    actually produced a report, so an interrupted/failed scan always retries next time. Set
+    SKILLSPECTOR_FORCE_RESCAN=1 to bypass the cache check.
+
+    Safe to call from multiple threads at once: the actual scan subprocess runs unlocked (so
+    concurrent scans overlap), and print_lock (shared across a parallel batch) guards only the
+    final print block, so output from concurrent units never interleaves mid-line.
+    """
+    cache_file = report_path.with_name(report_path.name + ".cachekey")
+    new_key = cache_key(scan_path)
+    cached = (
+        not os.environ.get("SKILLSPECTOR_FORCE_RESCAN")
+        and report_path.is_file()
+        and cache_file.is_file()
+        and cache_file.read_text().strip() == new_key
+    )
+
+    if not cached:
+        cmd = [  # noqa: S607 -- PATH-resolved by design
+            "skillspector",
+            "scan",
+            str(scan_path),
+            "--recursive",
+            "--no-llm",
+            "--max-skills",
+            str(max_skills),
+            "--format",
+            "json",
+            "--output",
+            str(report_path),
+        ]
+        subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+        if report_path.is_file():
+            cache_file.write_text(new_key)
+
+    lock = print_lock or threading.Lock()
+    if not report_path.is_file():
+        with lock:
+            print_message("info", f"{label}: no report produced.")
+        return
+
+    report: dict[str, Any] = json.loads(report_path.read_text())
+    severity: str | None = report.get("risk_severity")
+    recommendation: str | None = report.get("risk_recommendation")
+    summary_line = f"{label}: {severity} / {recommendation} (full report: {report_path})"
+    if cached:
+        summary_line += " (cached, unchanged)"
+    color = color_for_recommendation(recommendation)
+    if sys.stdout.isatty() and color:
+        summary_line = f"{color}{summary_line}{NC}"
+
+    skills: list[dict[str, Any]] = report.get("skills", [])
+    skill_lines = [line for skill in skills if (line := _skill_line(skill, scan_path, report_path, baseline))]
+
+    with lock:
+        print_message("info", summary_line)
+        for line in skill_lines:
+            print(line)
+
+
+def run_bounded_parallel(
+    units: Sequence[dict[str, Any]],
+    worker: Callable[..., None],
+    jobs: int,
+) -> None:
+    """Run worker(**unit, print_lock=<shared lock>) for every unit, bounded to `jobs` at once.
+
+    Thread-based: each unit's real work is a subprocess call this process mostly waits on,
+    plus light JSON parsing, so a thread pool is enough -- no pickling/multiprocessing needed.
+    """
+    lock = threading.Lock()
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as executor:
+        futures = [executor.submit(worker, print_lock=lock, **unit) for unit in units]
+        for future in as_completed(futures):
+            future.result()
+{{ end -}}

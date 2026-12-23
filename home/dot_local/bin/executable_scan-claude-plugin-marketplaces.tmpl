@@ -1,142 +1,168 @@
-#!/bin/bash
-# scan-claude-plugin-marketplaces — SkillSpector static scan (--no-llm) of every marketplace
-# catalog declared in packages.yaml's plugin_marketplaces: list, whether or not anything
-# from it is installed anywhere. Read-only: clones each git marketplace into a throwaway
-# temp dir (removed right after that marketplace's scan) and never touches an installed
-# plugin.
-#
-# Complements scan-claude-plugin-skills (risk of skills actually installed) with the
-# "potential risk" half: what you'd be installing from, before you install it. Natural
-# moments to run it: before adding a new plugin to packages.yaml, or periodically.
-#
-# Rendered by chezmoi from {{ .chezmoi.sourceDir }}/dot_local/bin/executable_scan-claude-plugin-marketplaces.tmpl —
-# edit the source template, then `chezmoi apply`.
-#
-# Usage: scan-claude-plugin-marketplaces
-set -euo pipefail
+#!/usr/bin/env python3
+"""scan-claude-plugin-marketplaces — SkillSpector static scan (--no-llm) of every marketplace
+catalog declared in packages.yaml's plugin_marketplaces: list, whether or not anything from it
+is installed anywhere. Read-only: clones each git marketplace into a throwaway temp dir
+(removed right after that marketplace's scans) and never touches an installed plugin.
+
+Complements scan-claude-plugin-skills (risk of skills actually installed) with the "potential
+risk" half: what you'd be installing from, before you install it. Natural moments to run it:
+before adding a new plugin to packages.yaml, or periodically.
+
+Two parallel phases: clone (I/O-bound, higher concurrency) then scan (CPU-bound, content-hash
+cached and bounded to the machine's CPU count via skillspector_utils).
+
+Rendered by chezmoi from this file's own .tmpl source under dot_local/bin/ -- edit the
+source template, then `chezmoi apply`.
+
+Usage: scan-claude-plugin-marketplaces
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess  # noqa: S404 -- PATH-resolved `git`, trusted, same as the bash tool this replaces
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, os.path.expanduser("~/.local/lib"))
+from skillspector_utils import (  # noqa: E402 -- must follow the sys.path insert above
+    cpu_count,
+    find_skill_manifests,
+    print_message,
+    require_tools,
+    run_bounded_parallel,
+    scan_and_summarize,
+)
+
 {{- $claudeCode := index $.packages.darwin.ai.agents "claude_code" }}
-
-# shellcheck source=/dev/null
-source "$HOME/.local/lib/skillspector-utils.sh"
-
-if ! require_tools skillspector jq git; then
-    exit 1
-fi
-
-report_dir="$HOME/.claude/.skillspector-reports/marketplace-catalogs"
-mkdir -p "$report_dir"
-
-declare -a MARKETPLACES=()
+{{- $marketplaces := list }}
 {{- if and (hasKey $claudeCode "plugin_marketplaces") $claudeCode.plugin_marketplaces }}
   {{- range $claudeCode.plugin_marketplaces }}
-MARKETPLACES+=("{{ . }}")
+    {{- $marketplaces = append $marketplaces . }}
   {{- end }}
 {{- end }}
 
-# Skipped: this repo's own local marketplace (already scanned, from source, by
-# darwin-36-5) and Anthropic's first-party marketplaces (different trust tier, near-zero
-# signal, not worth it for a catalog this size). Any non-"@..." line in the shared
-# exclude file (the "@..." lines are piece 2's plugin-id suffix matches, not specs).
-exclude_file="$HOME/.local/lib/skillspector-exclude.txt"
-EXCLUDED_SPECS=()
-if [ -f "$exclude_file" ]; then
-    while IFS= read -r line; do
-        case "$line" in
-            '' | '#'* | @*) continue ;;
-            *) EXCLUDED_SPECS+=("$line") ;;
-        esac
-    done <"$exclude_file"
-fi
+MARKETPLACES: list[str] = [
+{{- range $marketplaces }}
+    "{{ . }}",
+{{- end }}
+]
 
-print_message "info" "Scanning declared marketplace catalogs for skill risk (--no-llm)..."
+REPORT_DIR = Path.home() / ".claude" / ".skillspector-reports" / "marketplace-catalogs"
+EXCLUDE_FILE = Path.home() / ".local" / "lib" / "skillspector-exclude.txt"
+MAX_SKILLS = 128
 
-_scan_marketplace() {
-    local spec="$1"
-    local root="" branch="" clone_dir=""
 
-    case "$spec" in
-        /*)
-            root="$spec"
-            [ -d "$root" ] || {
-                print_message "skip" "$spec: not present on this machine."
-                return
-            }
-            ;;
-        http://* | https://*)
-            local url="$spec"
-            if [[ "$url" == *"#"* ]]; then
-                branch="${url#*#}"
-                url="${url%%#*}"
-            fi
-            clone_dir="$(mktemp -d)"
-            if [ -n "$branch" ]; then
-                git clone --depth 1 --quiet --branch "$branch" "$url" "$clone_dir" 2>/dev/null
-            else
-                git clone --depth 1 --quiet "$url" "$clone_dir" 2>/dev/null
-            fi || {
-                print_message "skip" "$spec: could not clone (private or unreachable)."
-                rm -rf "$clone_dir"
-                return
-            }
-            root="$clone_dir"
-            ;;
-        *)
-            clone_dir="$(mktemp -d)"
-            git clone --depth 1 --quiet "https://github.com/$spec" "$clone_dir" 2>/dev/null || {
-                print_message "skip" "$spec: could not clone (private or unreachable)."
-                rm -rf "$clone_dir"
-                return
-            }
-            root="$clone_dir"
-            ;;
-    esac
+def _load_excluded_specs() -> set[str]:
+    """Marketplace specs to skip: this repo's own local marketplace (already scanned, from
+    source, by darwin-36-5) and Anthropic's first-party marketplaces (different trust tier,
+    near-zero signal, not worth it for a catalog this size) -- any non-"@..." line in the
+    shared exclude file (the "@..." lines are scan-claude-plugin-skills's own matches).
+    """
+    if not EXCLUDE_FILE.is_file():
+        return set()
+    return {line for line in EXCLUDE_FILE.read_text().splitlines() if line and not line.startswith(("#", "@"))}
 
-    # One container per distinct directory whose immediate children are skill dirs --
-    # generalizes to whatever nesting depth this marketplace actually uses (a flat catalog
-    # yields one container, the root itself; one nesting skills per sub-plugin yields one
-    # per sub-plugin). Clamped to stay within $root: a SKILL.md sitting directly at $root
-    # would otherwise make its "container" $root's own parent.
-    local containers
-    containers="$(
-        find "$root" -type f -iname "SKILL.md" -print0 2>/dev/null |
-            while IFS= read -r -d '' f; do
-                dirname "$(dirname "$f")"
-            done |
-            while IFS= read -r c; do
-                # if/[[, not case: macOS system /bin/bash (3.2) mis-parses a case arm with
-                # an alternation pattern when nested inside a $(...) command substitution.
-                if [[ "$c" == "$root" || "$c" == "$root"/* ]]; then
-                    printf '%s\n' "$c"
-                else
-                    printf '%s\n' "$root"
-                fi
-            done | sort -u
-    )"
-    [ -n "$containers" ] || {
-        rm -rf "$clone_dir" 2>/dev/null || true
-        return
-    }
 
-    local container safe_spec idx=0
-    safe_spec="${spec//[^A-Za-z0-9]/_}"
-    while IFS= read -r container; do
-        [ -n "$container" ] || continue
-        idx=$((idx + 1))
-        skillspector_scan_and_summarize "$spec: $(basename "$container")" "$container" \
-            "$report_dir/${safe_spec}-${idx}.json" "" "" 128
-    done <<<"$containers"
+def _resolve_spec(spec: str) -> tuple[Path, bool] | None:
+    """Resolve one marketplace spec to a root directory: (root, is_temp_clone), or None if
+    it can't be used (missing local path, or a clone that fails).
+    """
+    if spec.startswith("/"):
+        root = Path(spec)
+        if not root.is_dir():
+            print_message("skip", f"{spec}: not present on this machine.")
+            return None
+        return root, False
 
-    [ -z "$clone_dir" ] || rm -rf "$clone_dir"
-}
+    if spec.startswith(("http://", "https://")):
+        url, _, branch = spec.partition("#")
+    else:
+        url, branch = f"https://github.com/{spec}", ""
 
-for spec in "${MARKETPLACES[@]}"; do
-    excluded=false
-    for ex in "${EXCLUDED_SPECS[@]}"; do
-        [ "$spec" = "$ex" ] && excluded=true && break
-    done
-    [ "$excluded" = true ] && continue
+    clone_dir = Path(tempfile.mkdtemp())
+    cmd = ["git", "clone", "--depth", "1", "--quiet"]  # noqa: S607 -- PATH-resolved by design
+    if branch:
+        cmd += ["--branch", branch]
+    cmd += [url, str(clone_dir)]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    if result.returncode != 0:
+        shutil.rmtree(clone_dir, ignore_errors=True)
+        print_message("skip", f"{spec}: could not clone (private or unreachable).")
+        return None
+    return clone_dir, True
 
-    _scan_marketplace "$spec"
-done
 
-print_message "success" "Marketplace catalog scan complete. Full reports in $report_dir"
+def _resolve_all(specs: list[str], jobs: int) -> dict[str, tuple[Path, bool]]:
+    """Resolve every spec to a root directory in parallel (clone phase: I/O-bound)."""
+    resolved: dict[str, tuple[Path, bool]] = {}
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as executor:
+        futures = {executor.submit(_resolve_spec, spec): spec for spec in specs}
+        for future in as_completed(futures):
+            outcome = future.result()
+            if outcome is not None:
+                resolved[futures[future]] = outcome
+    return resolved
+
+
+def _containers_for(root: Path) -> list[Path]:
+    """One directory per distinct container of skill dirs under root -- generalizes to
+    whatever nesting depth a marketplace actually uses (a flat catalog yields one container,
+    the root itself; one nesting of skills per sub-plugin yields one per sub-plugin). Clamped
+    to stay within root: a SKILL.md sitting directly at root would otherwise make its
+    "container" root's own parent.
+    """
+    containers: set[Path] = set()
+    for manifest in find_skill_manifests(root):
+        container = manifest.parent.parent
+        containers.add(container if container.is_relative_to(root) else root)
+    return sorted(containers)
+
+
+def _units_for_marketplace(spec: str, root: Path, report_dir: Path) -> list[dict[str, Any]]:
+    """Build one scan unit per skill container found under a resolved marketplace root."""
+    safe_spec = re.sub(r"[^A-Za-z0-9]", "_", spec)
+    return [
+        {
+            "label": f"{spec}: {container.name}",
+            "scan_path": container,
+            "report_path": report_dir / f"{safe_spec}-{idx}.json",
+            "max_skills": MAX_SKILLS,
+        }
+        for idx, container in enumerate(_containers_for(root), start=1)
+    ]
+
+
+def main() -> int:
+    if not require_tools("skillspector", "git"):
+        return 1
+
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    excluded = _load_excluded_specs()
+    specs = [spec for spec in MARKETPLACES if spec not in excluded]
+
+    print_message("info", "Scanning declared marketplace catalogs for skill risk (--no-llm)...")
+    resolved = _resolve_all(specs, min(16, cpu_count() * 4))
+
+    units: list[dict[str, Any]] = []
+    for spec, (root, _) in resolved.items():
+        units.extend(_units_for_marketplace(spec, root, REPORT_DIR))
+
+    try:
+        run_bounded_parallel(units, scan_and_summarize, cpu_count())
+    finally:
+        for root, is_clone in resolved.values():
+            if is_clone:
+                shutil.rmtree(root, ignore_errors=True)
+
+    print_message("success", f"Marketplace catalog scan complete. Full reports in {REPORT_DIR}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
