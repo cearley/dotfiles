@@ -215,6 +215,7 @@ packages:
       - "sniffly@latest"
       - 'git+https://github.com/cearley/claude-session-index'
       - "git+https://github.com/cearley/zsh-llm-suggestions"
+      - "--python 3.13 'skillspector[mcp]'"
       agents:
         claude_code:
           mcp_servers: # Registered via `claude mcp add --scope user <name> -- <command...>`

@@ -1,0 +1,106 @@
+# SkillSpector baseline for OMC's `statechart` skill (oh-my-claudecode plugin,
+# cached at <profile>/plugins/cache/omc/oh-my-claudecode/<version>/skills/statechart).
+# Every entry below was manually verified against source on 2026-12-22 and confirmed
+# a false positive from `skillspector scan --no-llm` substring/pattern matching.
+# The one legitimate finding (LP3: SKILL.md declares no tool scope) is intentionally
+# NOT suppressed here, so it still surfaces on future scans.
+#
+# Not yet wired into any chezmoi script — OMC isn't chezmoi-managed and isn't in
+# scope for home/.chezmoiscripts/run_onchange_after_darwin-36-5-scan-claude-skills.sh.tmpl.
+# Usage once/if OMC scanning is added:
+#   skillspector scan <path>/skills/statechart --no-llm --baseline omc-statechart-baseline.yaml
+version: 2
+scanner_version: 2.14.0
+rules: []
+fingerprints:
+  - hash: sha256:df136e6143765d3775a6cc57200827d185f884e92475f1e0bed4a4a7602ce5a7
+    rule_id: E2
+    file: scripts/test/lean-cli.test.ts
+    reason: >-
+      Test teardown restoring process.env to its pre-test snapshot after mutating it
+      (`for (const key of Object.keys(process.env)) if (!(key in saved)) delete ...`);
+      not exfiltration.
+
+  - hash: sha256:48719b99239d96c5a59400fa83ff9ab545f963f1defc5e78e564c3af07d81cac
+    rule_id: EA3
+    file: scripts/lean/ir.ts
+    reason: >-
+      Matched "NOT LIMITED TO" inside standard MIT license boilerplate at the top of
+      the file; not scope creep.
+
+  - hash: sha256:b2d09eb2d0eff1aaff2e7dd5baee24ddac9462bfc8d1dd3d61c120cb47b6506b
+    rule_id: PE3
+    file: scripts/lean/toolchain.ts
+    reason: >-
+      Matched ".env" as a substring of the JS identifier `env`; code only scrubs
+      LEAN_*/NODE_OPTIONS vars from a subprocess environment object, no .env file or
+      credential access.
+
+  - hash: sha256:4787bc8c340b24743855f4adec297b75504fcfd5da4b93162b2d97d37942dacc
+    rule_id: PE3
+    file: scripts/test/lean-deps.test.ts
+    reason: >-
+      Same false positive as toolchain.ts: test asserts the env-scrubbing behavior, no
+      credential file access.
+
+  - hash: sha256:0a2122bb1f7ce2de00171e0038ca8a775f51aedd0ef5a8df9f3b88b3c5cf09c0
+    rule_id: P6
+    file: scripts/ir.ts
+    reason: >-
+      `rules` here is an array of statechart invariants (`export const stateRules`),
+      not a system prompt or hidden instruction.
+
+  - hash: sha256:ba2e0f92a7296c62f84e6cecc86c9ff61daee0fc093ad4e35bcde8c469cae134
+    rule_id: P6
+    file: scripts/run.ts
+    reason: >-
+      `rule`/`brokenRule` refer to statechart invariant rules, not a system prompt.
+
+  - hash: sha256:131f44be3bd1f74f55dbb9b063c885d2bd5594db22dd7d113d7048c5371d5fcc
+    rule_id: P6
+    file: scripts/run.ts
+    reason: >-
+      Second hit in the same `brokenRule` function; same false positive as above.
+
+  - hash: sha256:5e023d4b208dc0e70e966df5db2e3061faf0af940d326d4bd37ad0a57638f879
+    rule_id: P6
+    file: scripts/test/differential.test.ts
+    reason: >-
+      `rule` is a generated TLA+ invariant name for a differential-test fixture, not a
+      system prompt.
+
+  - hash: sha256:6f7ac215df46982c87942dcb05b399585907c89c983095664ce192d1ba7fe4de
+    rule_id: TM1
+    file: scripts/test/corpus/TwoPhase/TwoPhase.tla
+    reason: >-
+      `/\` is the TLA+ logical-AND operator inside a formal-spec test fixture
+      (Lamport's two-phase commit protocol), misread as a dangerous shell/tool
+      parameter pattern.
+
+  - hash: sha256:f31aa57124bb689ff9a24c462c47e1577d6954704ebd29c311e00263e350fb12
+    rule_id: TM1
+    file: scripts/test/corpus/TwoPhaseFixed/TwoPhaseFixed.tla
+    reason: >-
+      Same TLA+ `/\` false positive as TwoPhase.tla, in the "fixed" variant of the
+      same test fixture.
+
+  - hash: sha256:a96cf23938b8e738336a8cb4b34783c94cfd24a790a4bdeafa3c5e08bb0b56a3
+    rule_id: TM1
+    file: scripts/test/corpus/TwoPhaseFixed/TwoPhaseFixed.tla
+    reason: >-
+      Second `/\` hit in the same file; same false positive.
+
+  - hash: sha256:a3630ece62b6bf049ef5d25acfdc0b61c874fd2e2ae616451205647ff8165a48
+    rule_id: YR4
+    file: scripts/test/labels.ts
+    reason: >-
+      Matched `type Tools = {...}`, a plain TypeScript type alias; not a
+      hacking-tool/exploit reference.
+
+  - hash: sha256:be4fd4a09bfaef5bc51b3beeaa75b98fc1a8be1300786ae28e6fd53c243f69d1
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage note that scripts/statechart.ts was only partially inspected, not a
+      security finding; the rest of the scripts/ tree is covered by the other entries
+      verified in this baseline.

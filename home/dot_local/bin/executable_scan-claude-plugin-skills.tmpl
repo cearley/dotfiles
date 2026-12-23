@@ -1,0 +1,85 @@
+#!/bin/bash
+# scan-claude-plugin-skills — SkillSpector static scan (--no-llm) of every remote Claude
+# Code plugin's skills actually installed in any configured profile. Read-only: never
+# installs, removes, or modifies any plugin or skill.
+#
+# Complements run_onchange_after_darwin-36-5-scan-claude-skills.sh.tmpl, which already
+# scans chezmoi-managed skills (home/dot_claude/skills + this repo's own local
+# claude-plugins marketplace) on every `chezmoi apply`. Remote marketplace plugins aren't
+# chezmoi-content-controlled — multiple cached versions pile up with no stable "active"
+# marker on disk, and they change independently of `chezmoi apply` (via `claude plugin
+# update`) — so this is a separate, manually-run tool instead of another apply-time hook.
+#
+# Rendered by chezmoi from {{ .chezmoi.sourceDir }}/dot_local/bin/executable_scan-claude-plugin-skills.tmpl —
+# edit the source template, then `chezmoi apply`.
+#
+# Usage: scan-claude-plugin-skills
+set -euo pipefail
+{{- $sourceDir := .chezmoi.sourceDir }}
+{{- $profiles := includeTemplate "profile-list" . | fromJson }}
+
+source "{{ $sourceDir }}/scripts/shared-utils.sh"
+
+if ! require_tools claude skillspector jq; then
+    exit 1
+fi
+
+report_dir="$HOME/.claude/.skillspector-reports/remote-plugins"
+mkdir -p "$report_dir"
+baseline_dir="{{ $sourceDir }}/scripts/skillspector-baselines"
+
+# Skipped by suffix: this repo's own local marketplace (already scanned, from source, by
+# darwin-36-5) and Anthropic's first-party marketplaces (different trust tier, near-zero
+# signal, not worth the runtime).
+EXCLUDED_SUFFIXES=("@{{ includeTemplate "local-marketplace-name" . }}" "@claude-plugins-official" "@anthropic-plugin-directory")
+
+print_message "info" "Scanning installed remote Claude Code plugins for skill risk (--no-llm)..."
+
+_scan_profile_plugins() {
+    local env_dir="$1"
+    local profile_name
+    profile_name="$(basename "$env_dir")"
+
+    local plugins_json
+    plugins_json="$(run_claude_in_env "$env_dir" plugins list --json 2>/dev/null)" || return 0
+    [ -n "$plugins_json" ] || return 0
+
+    local plugin_id install_path seen=""
+    while IFS=$'\t' read -r plugin_id install_path; do
+        [ -n "$plugin_id" ] || continue
+
+        local suffix excluded=false
+        for suffix in "${EXCLUDED_SUFFIXES[@]}"; do
+            [[ "$plugin_id" == *"$suffix" ]] && excluded=true && break
+        done
+        [ "$excluded" = true ] && continue
+
+        [ -n "$install_path" ] && [ -d "$install_path" ] || continue
+        # Resolve a version-alias symlink (observed: a project-scope pin can point at a
+        # directory that's just a symlink to the real cached version) -- skillspector
+        # refuses to scan through a symlinked parent, and this also lets two scope/project
+        # rows pinned to what's actually the same version dedupe below.
+        install_path="$(realpath "$install_path" 2>/dev/null)" || continue
+
+        # A plugin gets one `plugins list` row per scope/project it's enabled in; many
+        # rows share the same installPath (same version, multiple projects) -- scan each
+        # distinct (id, installPath) pair only once per profile.
+        local seen_key="${plugin_id}"$'\t'"${install_path}"
+        printf '%s\n' "$seen" | grep -qxF "$seen_key" && continue
+        seen="${seen}${seen_key}"$'\n'
+
+        local scan_root="$install_path"
+        [ -d "$install_path/skills" ] && scan_root="$install_path/skills"
+
+        find "$scan_root" -mindepth 1 -maxdepth 2 -iname "SKILL.md" -print -quit 2>/dev/null | grep -q . || continue
+
+        local marketplace_name="${plugin_id#*@}"
+        local safe_id="${plugin_id//[@\/]/_}"
+        skillspector_scan_and_summarize "$profile_name: $plugin_id" "$scan_root" \
+            "$report_dir/${profile_name}-${safe_id}.json" "$baseline_dir" "$marketplace_name" 128
+    done < <(echo "$plugins_json" | jq -r '.[] | "\(.id)\t\(.installPath // "")"')
+}
+
+for_each_claude_env _scan_profile_plugins{{ range $profiles }} "{{ .dir }}"{{ end }}
+
+print_message "success" "Remote plugin skill scan complete. Full reports in $report_dir"

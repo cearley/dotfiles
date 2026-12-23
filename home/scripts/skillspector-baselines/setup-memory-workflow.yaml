@@ -1,0 +1,91 @@
+# SkillSpector baseline for this repo's setup-memory-workflow skill
+# (home/dot_claude/skills/setup-memory-workflow).
+# Every entry below was manually verified against source on 2026-12-22 and confirmed
+# a false positive from `skillspector scan --no-llm` substring/pattern matching.
+# Two findings are intentionally NOT suppressed, so they still surface on future scans:
+#   - LP3 (SKILL.md declares no tool scope) — real, minor, expected on nearly every skill.
+#   - EA2 (CHANGELOG.md: "without asking") — a genuine judgment call, not a clean false
+#     positive; accurately describes save-session auto-running without confirmation,
+#     gated by a pre-filter + the separate consent system, for a non-destructive save.
+#     Left active for human review rather than silently suppressed.
+version: 2
+scanner_version: 2.14.0
+rules: []
+fingerprints:
+  - hash: sha256:5416b14e98fcae012a59112048aaf0d6ab8c84b83c60413edeec591c7505cfc6
+    rule_id: RP1
+    file: SKILL.md
+    reason: >-
+      Matched "uvx environment" while missing the negation — the line instructs the
+      agent NOT to resolve another uvx environment, the opposite of a rug-pull risk.
+
+  - hash: sha256:977a5c8d9bd25302d5db2c492ede4d4dbf6f593be7b11068a2fa702f98e0b1ac
+    rule_id: AS3
+    file: scripts/executable_check-drift.sh
+    reason: >-
+      Reads save-session/SKILL.md, a companion skill this skill itself installs,
+      migrates, and version-checks — its stated purpose, not snooping on an unrelated
+      peer's secrets.
+
+  - hash: sha256:208f82d93cb9a7c3373b3e0350f3758583f60a891a57a7a7e6394046623e3a63
+    rule_id: AS3
+    file: scripts/executable_check-drift.sh
+    reason: >-
+      Same as above, for the save-session-maintenance companion skill it also manages.
+
+  - hash: sha256:5df0f3fa96c198fde65b07a9fc648d5d95e5a39ef208d9160c90a22eb66894c2
+    rule_id: AS3
+    file: scripts/lib-consent.sh
+    reason: >-
+      Reads save-session/SKILL.md to verify consent scope against the skill it
+      installed; same false positive as the other AS3 entries.
+
+  - hash: sha256:2d918a1e8bf76205dafea116b839332c31b885b041ada5bd95bb8fe8cccedb07
+    rule_id: AS3
+    file: scripts/lib-drift-warn.sh
+    reason: >-
+      Reads save-session/SKILL.md to check its installed version against the current
+      one; same false positive as the other AS3 entries.
+
+  - hash: sha256:9499b1c4b6aa04d618be96221503a596558880d95f4915d760a53af0ee55f45c
+    rule_id: AS3
+    file: scripts/migrations.sh
+    reason: >-
+      Reads the retired sync-memory skill's SKILL.md to confirm ownership before
+      migrating/removing it; same false positive as the other AS3 entries.
+
+  - hash: sha256:bd41e4290d80c85df03db43330d214f10e8bb10bdaef0365a36661ca1284ddee
+    rule_id: EA3
+    file: assets/save-session-maintenance-skill.md.template
+    reason: >-
+      Matched "expand scope" while missing the negation — the line instructs the agent
+      to ask rather than expand scope, the opposite of scope creep.
+
+  - hash: sha256:f0083ca997cdc0cd4796d9e7dbd5882911e3844657f590ca1afb9a7f2276dba9
+    rule_id: RA2
+    file: CHANGELOG.md
+    reason: >-
+      CHANGELOG entry describing a write-guard hook that was ADDED to block direct
+      writes into ~/.local/share/basic-memory/, not code that performs the write.
+
+  - hash: sha256:885a795d7d117b095541c6f1bc92e29edde503f8694baa991d90c1359f00ff3b
+    rule_id: TM1
+    file: scripts/migrations.sh
+    reason: >-
+      `rm -rf .claude/skills/sync-memory` is guarded by a dual-marker ownership check
+      (exact `name: sync-memory` line AND a setup-memory-workflow version marker) before
+      deleting; only removes an artifact this skill itself previously installed.
+
+  - hash: sha256:d0ea018d9731114a93865e87bdf58ae5295a6fc0e4d70a9223b2c59328de1596
+    rule_id: TM1
+    file: scripts/migrations.sh
+    reason: >-
+      Second line of the same guarded migration (removes the companion state file);
+      same false positive as above.
+
+  - hash: sha256:8ad71aa979349d8a28837979ee193b4d722818ab6a023e145b2c32872ce255f4
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage note that assets/save-session-skill.md.template was only partially
+      inspected, not a security finding.

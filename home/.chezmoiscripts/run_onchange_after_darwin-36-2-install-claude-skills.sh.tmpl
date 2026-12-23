@@ -21,6 +21,9 @@ fi
 
 print_message "info" "Installing Claude Code skills via npx..."
 
+# `skills` calls skills.sh for a Socket/Snyk audit on each skill; flags print as
+# [SKILLS_AUDIT_FLAGGED]. Not suppressed via --bypass-audit on purpose - review
+# flagged skills manually (see herdr-core's review note in packages.yaml).
 CLAUDE_CONFIG_DIR="$HOME/.claude" npx skills update -g -y
 {{- if $skills }}
 {{ range $skills -}}

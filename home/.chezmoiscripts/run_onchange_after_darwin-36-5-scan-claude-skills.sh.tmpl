@@ -1,0 +1,56 @@
+{{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
+#!/bin/bash
+
+{{- $skillFiles := glob (printf "%s/dot_claude/skills/**" .chezmoi.sourceDir) }}
+{{- $pluginSkillFiles := glob (printf "%s/dot_local/share/claude-plugins/plugins/*/skills/**" .chezmoi.sourceDir) }}
+{{- $skillsHash := "" }}
+{{- range $skillFiles }}
+  {{- if not (stat .).isDir }}
+    {{- $skillsHash = printf "%s%s" $skillsHash (include .) }}
+  {{- end }}
+{{- end }}
+{{- range $pluginSkillFiles }}
+  {{- if not (stat .).isDir }}
+    {{- $skillsHash = printf "%s%s" $skillsHash (include .) }}
+  {{- end }}
+{{- end }}
+
+# run_onchange trigger - home/dot_claude/skills or plugin-bundled skills content
+# changes ({{ $skillsHash | sha256sum }}), or every 7 days: {{ includeTemplate "time-bucket" (dict "days" 7) }}
+
+set -euo pipefail
+
+source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+
+if ! command_exists skillspector || ! command_exists jq; then
+    print_message "info" "skillspector or jq not found on PATH; skipping skill security scan."
+    exit 0
+fi
+
+print_message "info" "Running SkillSpector static scan (--no-llm) on chezmoi-managed Claude skills..."
+
+# Scans two trees: ~/.claude/skills (npx-installed skills + home/dot_claude/skills,
+# see darwin-36-2) and home/dot_local/share/claude-plugins/plugins/*/skills (this
+# repo's own plugin-bundled skills, see darwin-36-4). Remote marketplace plugins
+# (packages.yaml's plugin_marketplaces/plugins) land under ~/.claude/plugins/cache,
+# outside chezmoi's managed paths, and aren't scanned here.
+#
+# Each scan writes a full JSON report to disk; only a short summary prints, since the
+# full terminal report is too long to read on every apply.
+#
+# `|| true` on the scan itself: skillspector exits 1 on CRITICAL findings even without
+# --fail-on-findings, and a finding shouldn't block the apply.
+report_dir="$HOME/.claude/.skillspector-reports"
+mkdir -p "$report_dir"
+baseline_dir="{{ .chezmoi.sourceDir -}}/scripts/skillspector-baselines"
+
+skillspector_scan_and_summarize "Claude Code skills" "$HOME/.claude/skills" "$report_dir/claude-skills.json" "$baseline_dir"
+
+for skills_dir in "$HOME/.local/share/claude-plugins/plugins"/*/skills; do
+    [ -d "$skills_dir" ] || continue
+    plugin_name="$(basename "$(dirname "$skills_dir")")"
+    skillspector_scan_and_summarize "Plugin: $plugin_name" "$skills_dir" "$report_dir/plugin-$plugin_name.json" "$baseline_dir"
+done
+
+print_message "success" "SkillSpector scan complete. Full reports in $report_dir"
+{{ end -}}

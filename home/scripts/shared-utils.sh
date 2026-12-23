@@ -237,3 +237,71 @@ run_claude_in_env() {
         CLAUDE_CONFIG_DIR="$env_dir" command claude "$@"
     fi
 }
+
+# Scan a skill tree with `skillspector --no-llm --recursive`, write the full JSON report to
+# disk, and print a condensed, colorized (CRITICAL in red, TTY only) summary instead of the
+# raw terminal report. A flagged (CRITICAL) skill with a matching
+# "$baseline_dir/<baseline_prefix->$name.yaml" baseline gets re-scanned alone with
+# --baseline for its corrected post-triage severity, so an already-reviewed false positive
+# doesn't show red on every run. Spinner + elapsed seconds while the scan runs (skipped off
+# a terminal; a real percentage would need skillspector's noisy --verbose output).
+# baseline_dir may be empty (no baseline concept for this caller) -- the recheck is then
+# always skipped.
+# Usage: skillspector_scan_and_summarize <label> <scan_path> <report_path> [baseline_dir] \
+#            [baseline_prefix] [max_skills=32]
+skillspector_scan_and_summarize() {
+    local label="$1" scan_path="$2" report="$3" baseline_dir="${4:-}"
+    local baseline_prefix="${5:-}" max_skills="${6:-32}"
+    local RED='\033[0;31m' NC='\033[0m'
+
+    skillspector scan "$scan_path" --recursive --no-llm --max-skills "$max_skills" \
+        --format json --output "$report" >/dev/null 2>&1 &
+    local pid=$! spin='-\|/' i=0
+    if [ -t 1 ]; then
+        while kill -0 "$pid" 2>/dev/null; do
+            printf '\r%s Scanning %s... (%ds)' "${spin:i%4:1}" "$label" "$((i / 10))"
+            i=$((i + 1))
+            sleep 0.1
+        done
+        printf '\r\033[K'
+    fi
+    wait "$pid" || true
+
+    [ -f "$report" ] || {
+        print_message "info" "$label: no report produced."
+        return
+    }
+
+    local severity recommendation summary_line
+    severity="$(jq -r '.risk_severity' "$report")"
+    recommendation="$(jq -r '.risk_recommendation' "$report")"
+    summary_line="$label: $severity / $recommendation (full report: $report)"
+    if [ -t 1 ] && [ "$severity" = "CRITICAL" ]; then
+        print_message "info" "$(printf "${RED}%s${NC}" "$summary_line")"
+    else
+        print_message "info" "$summary_line"
+    fi
+
+    jq -r '.skills[] | select((.issues | length) > 0) |
+        "\(.skill.name)\t\(.risk_assessment.severity)\t\(.risk_assessment.recommendation)\t\(.risk_assessment.score)\t\(.issues | length)\t" + ([.issues[].id] | join(", "))' \
+        "$report" | while IFS=$'\t' read -r name sev rec score count ids; do
+        local baseline="${baseline_dir:+$baseline_dir/${baseline_prefix:+${baseline_prefix}-}${name}.yaml}"
+        if [ -n "$baseline_dir" ] && [ "$sev" = "CRITICAL" ] && [ -f "$baseline" ]; then
+            local single_report
+            single_report="$(dirname "$report")/$(basename "${report%.json}")-${name}-baselined.json"
+            if skillspector scan "$scan_path/$name" --no-llm --format json --baseline "$baseline" --output "$single_report" >/dev/null 2>&1; then
+                sev="$(jq -r '.risk_assessment.severity' "$single_report")"
+                rec="$(jq -r '.risk_assessment.recommendation' "$single_report")"
+                score="$(jq -r '.risk_assessment.score' "$single_report")"
+                count="$(jq -r '.issues | length' "$single_report")"
+                ids="$(jq -r '[.issues[].id] | join(", ")' "$single_report")"
+            fi
+        fi
+        local line="  - $name: $sev/$rec (score $score, $count issue(s): $ids)"
+        if [ -t 1 ] && [ "$sev" = "CRITICAL" ]; then
+            printf "${RED}%s${NC}\n" "$line"
+        else
+            printf '%s\n' "$line"
+        fi
+    done
+}

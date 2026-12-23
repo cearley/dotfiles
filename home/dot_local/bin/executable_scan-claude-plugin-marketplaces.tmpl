@@ -1,0 +1,130 @@
+#!/bin/bash
+# scan-claude-plugin-marketplaces — SkillSpector static scan (--no-llm) of every marketplace
+# catalog declared in packages.yaml's plugin_marketplaces: list, whether or not anything
+# from it is installed anywhere. Read-only: clones each git marketplace into a throwaway
+# temp dir (removed right after that marketplace's scan) and never touches an installed
+# plugin.
+#
+# Complements scan-claude-plugin-skills (risk of skills actually installed) with the
+# "potential risk" half: what you'd be installing from, before you install it. Natural
+# moments to run it: before adding a new plugin to packages.yaml, or periodically.
+#
+# Rendered by chezmoi from {{ .chezmoi.sourceDir }}/dot_local/bin/executable_scan-claude-plugin-marketplaces.tmpl —
+# edit the source template, then `chezmoi apply`.
+#
+# Usage: scan-claude-plugin-marketplaces
+set -euo pipefail
+{{- $sourceDir := .chezmoi.sourceDir }}
+{{- $claudeCode := index $.packages.darwin.ai.agents "claude_code" }}
+
+source "{{ $sourceDir }}/scripts/shared-utils.sh"
+
+if ! require_tools skillspector jq git; then
+    exit 1
+fi
+
+report_dir="$HOME/.claude/.skillspector-reports/marketplace-catalogs"
+mkdir -p "$report_dir"
+
+declare -a MARKETPLACES=()
+{{- if and (hasKey $claudeCode "plugin_marketplaces") $claudeCode.plugin_marketplaces }}
+  {{- range $claudeCode.plugin_marketplaces }}
+MARKETPLACES+=("{{ . }}")
+  {{- end }}
+{{- end }}
+
+# Skipped: this repo's own local marketplace (already scanned, from source, by
+# darwin-36-5) and Anthropic's first-party marketplaces (different trust tier, near-zero
+# signal, not worth it for a catalog this size). $HOME is expanded by bash itself when
+# MARKETPLACES was populated above, so compare against the expanded form here too.
+EXCLUDED_SPECS=("$HOME/.local/share/claude-plugins" "anthropics/skills" "anthropics/claude-plugins-official")
+
+print_message "info" "Scanning declared marketplace catalogs for skill risk (--no-llm)..."
+
+_scan_marketplace() {
+    local spec="$1"
+    local root="" branch="" clone_dir=""
+
+    case "$spec" in
+        /*)
+            root="$spec"
+            [ -d "$root" ] || {
+                print_message "skip" "$spec: not present on this machine."
+                return
+            }
+            ;;
+        http://* | https://*)
+            local url="$spec"
+            if [[ "$url" == *"#"* ]]; then
+                branch="${url#*#}"
+                url="${url%%#*}"
+            fi
+            clone_dir="$(mktemp -d)"
+            if [ -n "$branch" ]; then
+                git clone --depth 1 --quiet --branch "$branch" "$url" "$clone_dir" 2>/dev/null
+            else
+                git clone --depth 1 --quiet "$url" "$clone_dir" 2>/dev/null
+            fi || {
+                print_message "skip" "$spec: could not clone (private or unreachable)."
+                rm -rf "$clone_dir"
+                return
+            }
+            root="$clone_dir"
+            ;;
+        *)
+            clone_dir="$(mktemp -d)"
+            git clone --depth 1 --quiet "https://github.com/$spec" "$clone_dir" 2>/dev/null || {
+                print_message "skip" "$spec: could not clone (private or unreachable)."
+                rm -rf "$clone_dir"
+                return
+            }
+            root="$clone_dir"
+            ;;
+    esac
+
+    # One container per distinct directory whose immediate children are skill dirs --
+    # generalizes to whatever nesting depth this marketplace actually uses (a flat catalog
+    # yields one container, the root itself; one nesting skills per sub-plugin yields one
+    # per sub-plugin). Clamped to stay within $root: a SKILL.md sitting directly at $root
+    # would otherwise make its "container" $root's own parent.
+    local containers
+    containers="$(
+        find "$root" -type f -iname "SKILL.md" -print0 2>/dev/null |
+            while IFS= read -r -d '' f; do
+                dirname "$(dirname "$f")"
+            done |
+            while IFS= read -r c; do
+                case "$c" in
+                    "$root" | "$root"/*) printf '%s\n' "$c" ;;
+                    *) printf '%s\n' "$root" ;;
+                esac
+            done | sort -u
+    )"
+    [ -n "$containers" ] || {
+        rm -rf "$clone_dir" 2>/dev/null || true
+        return
+    }
+
+    local container safe_spec idx=0
+    safe_spec="${spec//[^A-Za-z0-9]/_}"
+    while IFS= read -r container; do
+        [ -n "$container" ] || continue
+        idx=$((idx + 1))
+        skillspector_scan_and_summarize "$spec: $(basename "$container")" "$container" \
+            "$report_dir/${safe_spec}-${idx}.json" "" "" 128
+    done <<<"$containers"
+
+    [ -z "$clone_dir" ] || rm -rf "$clone_dir"
+}
+
+for spec in "${MARKETPLACES[@]}"; do
+    excluded=false
+    for ex in "${EXCLUDED_SPECS[@]}"; do
+        [ "$spec" = "$ex" ] && excluded=true && break
+    done
+    [ "$excluded" = true ] && continue
+
+    _scan_marketplace "$spec"
+done
+
+print_message "success" "Marketplace catalog scan complete. Full reports in $report_dir"
