@@ -14,11 +14,11 @@ print_message "info" "Setting up GlobalProtect VPN Client..."
 
 # Open the GlobalProtect portal page
 print_message "info" "Opening GlobalProtect portal page in your default browser..."
-open "https://vpn.yourcompany.com"
+open "https://{{ .work_vpn_portal }}"
 
 echo ""
 print_message "info" "Manual Installation Instructions:"
-echo "1. Log in using your Contoso network credentials through Okta"
+echo "1. Log in using your {{ .work_org_display_name }} network credentials through Okta"
 echo "2. Complete MFA (multi-factor authentication)"
 echo "3. Click on 'GlobalProtect Agent'"
 echo "4. Click 'Download Mac 32/64 bit GlobalProtect agent' and save the file"
@@ -31,18 +31,17 @@ if wait_for_app_installation "/Applications/GlobalProtect.app" "GlobalProtect"; 
     print_message "info" "Post-Installation Setup:"
     echo "1. Launch GlobalProtect from Applications"
     echo "2. Click the GlobalProtect icon in your menu bar to open the client"
-    echo "3. Enter 'vpn.yourcompany.com' in the Portal Address field"
+    echo "3. Enter '{{ .work_vpn_portal }}' in the Portal Address field"
     echo "4. Click 'Connect'"
-    echo "5. Sign in with your Contoso ID and password"
+    echo "5. Sign in with your {{ .work_org_display_name }} ID and password"
     echo "6. Authenticate with Okta multi-factor authentication"
     echo "7. Once connected, the GlobalProtect icon will show a gray shield"
     echo ""
 else
     print_message "warning" "GlobalProtect installation timed out or was cancelled"
-    print_message "info" "You can manually install GlobalProtect from: https://vpn.yourcompany.com"
+    print_message "info" "You can manually install GlobalProtect from: https://{{ .work_vpn_portal }}"
     echo ""
 fi
 
 prompt_ready "Press any key to continue..."
-
 {{ end -}}

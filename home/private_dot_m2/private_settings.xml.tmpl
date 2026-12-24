@@ -17,7 +17,7 @@
     <server>
       <id>azure</id>
       <username>{{ .azure_devops_username }}</username>
-      <password>{{ keepassxcAttribute "Azure DevOps (Contoso)" "Access Token" }}</password>
+      <password>{{ keepassxcAttribute (printf "Azure DevOps (%s)" .work_org_display_name) "Access Token" }}</password>
     </server>
 {{- end }}
   </servers>

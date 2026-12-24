@@ -801,7 +801,7 @@ const PACKAGES_YAML_WITH_COMMENTED_ENTRY = `
 claude_code:
   plugins:
   - 'home-repo@chezmoi-personal'
-  # - 'fulcrum-skills@contoso-tools' # Project/local-only plugin
+  # - 'example-skills@example-marketplace' # Project/local-only plugin
   - 'ccenv-profile-guard@chezmoi-personal'
 `;
 
@@ -811,7 +811,7 @@ test('Bash: a commented-out plugin entry is not treated as globally declared', a
 
   const result = await $.tool.check({
     tool: 'Bash',
-    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install fulcrum-skills@contoso-tools` },
+    input: { command: `CLAUDE_CONFIG_DIR=${HOME}/.claude-personal claude plugin install example-skills@example-marketplace` },
   });
 
   expect(result.decision).toBe('allow');

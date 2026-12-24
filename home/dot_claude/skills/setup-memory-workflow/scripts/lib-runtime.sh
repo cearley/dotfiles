@@ -38,7 +38,7 @@ bm_registration() {
         return
     }
     # BM 1.x stores a project under its permalink form and compares names that way
-    # (config.get_project), so "Acme" is keyed "wes.view-point". An exact key
+    # (config.get_project), so "Acme.WidgetCo" is keyed "acme.widget-co". An exact key
     # wins; otherwise match on that form. Names BM would transliterate or strip a file
     # extension from are not reproduced here and still need an exact key.
     entry=$(jq -c --arg p "$PROJECT" '

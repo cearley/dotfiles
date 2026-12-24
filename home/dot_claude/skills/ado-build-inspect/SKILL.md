@@ -17,7 +17,7 @@ description: >
 Defaults (used when the current repo isn't hosted on Azure DevOps):
 
 ```
-ORG:     Contoso-Org
+ORG:     Contoso
 PROJECT: ContosoProject
 ```
 
@@ -37,7 +37,7 @@ read -r ORG PROJECT < <(git remote get-url origin 2>/dev/null | sed -nE \
   -e 's#^https://([^@/]+@)?([^.@/]+)\.visualstudio\.com/(DefaultCollection/)?_git/([^/?]+).*$#\2 \4#p' \
   -e 's#^https://([^@/]+@)?([^.@/]+)\.visualstudio\.com/(DefaultCollection/)?([^/]+)/_git/.*$#\2 \4#p' \
   -e 's#^([^@/]+@)?vs-ssh\.visualstudio\.com:v3/([^/]+)/([^/]+)/.*$#\2 \3#p')
-[ -n "$ORG" ] || { ORG=Contoso-Org; PROJECT=ContosoProject; echo "origin is not Azure DevOps; using the defaults"; }
+[ -n "$ORG" ] || { ORG=Contoso; PROJECT=ContosoProject; echo "origin is not Azure DevOps; using the defaults"; }
 echo "ADO: $ORG/$PROJECT"
 ```
 

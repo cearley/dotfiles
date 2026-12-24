@@ -120,7 +120,7 @@ The system SHALL support automated authentication to Azure DevOps Services for m
 
 #### Scenario: Work account PAT retrieval
 - **WHEN** work account Azure DevOps authentication script executes
-- **THEN** the PAT SHALL be retrieved from KeePassXC entry "Azure DevOps (Contoso)" attribute "Access Token"
+- **THEN** the PAT SHALL be retrieved from the KeePassXC entry named `Azure DevOps (<employer>)` attribute "Access Token", where `<employer>` is the locally configured `work_org_display_name` chezmoi value
 - **AND** SHALL be used for git, Azure CLI, ACR, and Artifacts authentication
 
 #### Scenario: Personal account PAT retrieval
@@ -131,7 +131,7 @@ The system SHALL support automated authentication to Azure DevOps Services for m
 #### Scenario: Git credential helper for work repositories
 - **WHEN** git operations access dev.azure.com or *.visualstudio.com from ~/work/ directory
 - **THEN** work account credentials SHALL be retrieved from a `git-credential-cache` daemon with a 30-day timeout, not macOS Keychain
-- **AND** SHALL have been pre-populated from KeePassXC entry "Azure DevOps (Contoso)"
+- **AND** SHALL have been pre-populated from the KeePassXC entry named `Azure DevOps (<employer>)`, where `<employer>` is the locally configured `work_org_display_name` chezmoi value
 
 #### Scenario: Git credential helper for personal repositories
 - **WHEN** git operations access dev.azure.com or *.visualstudio.com from ~/personal/azure/ directory
@@ -163,7 +163,7 @@ The system SHALL support automated authentication to Azure DevOps Services for m
 - **AND** SHALL authenticate automatically without prompts
 
 #### Scenario: Work account PAT rotation
-- **WHEN** the work Azure DevOps PAT is updated in KeePassXC entry "Azure DevOps (Contoso)"
+- **WHEN** the work Azure DevOps PAT is updated in the KeePassXC entry named `Azure DevOps (<employer>)`, where `<employer>` is the locally configured `work_org_display_name` chezmoi value
 - **THEN** running `chezmoi apply` SHALL detect the change via hash comparison
 - **AND** SHALL re-execute the work authentication setup script automatically
 - **AND** SHALL NOT trigger re-execution of the personal authentication script

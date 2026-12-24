@@ -25,6 +25,6 @@
 {{- if $azure_pip }}
 #
 #   Azure Artifacts (work):
-#   https://{{ .azure_devops_username }}:{{ keepassxcAttribute "Azure DevOps (Contoso)" "Access Token" }}@{{ .azure_pip_index }}
+#   https://{{ .azure_devops_username }}:{{ keepassxcAttribute (printf "Azure DevOps (%s)" .work_org_display_name) "Access Token" }}@{{ .azure_pip_index }}
 {{- end }}
 {{ end -}}

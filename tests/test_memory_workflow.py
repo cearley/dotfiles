@@ -112,14 +112,14 @@ else:
         self.assertFalse((self.project / ".basic-memory-workflow.json").exists())
 
     def test_registration_under_bm_permalink_key_is_found(self):
-        # BM 1.x keys "Acme.Sample_API" as "wes.view-point.sample-api".
-        self.project = self.root / "Acme.Sample_API"
+        # BM 1.x keys "Acme.WidgetCo.Sample_API" as "acme.widget-co.sample-api".
+        self.project = self.root / "Acme.WidgetCo.Sample_API"
         self.project.mkdir()
         subprocess.run(["git", "init", "-q", str(self.project)], check=True, env=self.env)
         p = self.config / "config.json"
-        path = str(self.home / ".local/share/basic-memory/Acme.Sample_API")
+        path = str(self.home / ".local/share/basic-memory/Acme.WidgetCo.Sample_API")
         value = {"projects": {"other": {"path": "/x", "mode": "local"},
-                              "wes.view-point.sample-api": {"path": path, "mode": "local"}}}
+                              "acme.widget-co.sample-api": {"path": path, "mode": "local"}}}
         p.write_text(json.dumps(value))
         r = self.run_script("check")
         self.assertIn("REGISTRATION: REGISTERED", r.stdout)

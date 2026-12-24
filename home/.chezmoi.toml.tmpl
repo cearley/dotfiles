@@ -39,8 +39,12 @@
 {{- $azure_maven_repository := "" -}}
 {{- $azure_pip_index := "" -}}
 {{- $azure_acr_registries := "" -}}
+{{- $work_org_display_name := "" -}}
+{{- $work_vpn_portal := "" -}}
 {{- if has "work" $tags -}}
 {{-   $azure_devops_org = promptStringOnce . "azure_devops_org" "Azure DevOps organization (work, e.g., Contoso-Org, press enter to skip)" "" -}}
+{{-   $work_org_display_name = promptStringOnce . "work_org_display_name" "Your employer's display name (work, e.g., Acme Corp, press enter to skip)" "" -}}
+{{-   $work_vpn_portal = promptStringOnce . "work_vpn_portal" "Work VPN portal hostname (work, e.g., vpn.yourcompany.com, press enter to skip)" "" -}}
 {{-   if ne $azure_devops_org "" -}}
 {{-     $azure_devops_username = promptStringOnce . "azure_devops_username" "Azure DevOps username (work)" "" -}}
 {{-     $azure_devops_email = promptStringOnce . "azure_devops_email" "Azure DevOps commit email (work, optional)" "" -}}
@@ -90,6 +94,8 @@ azure_nuget_source = {{ $azure_nuget_source | quote }}
 azure_maven_repository = {{ $azure_maven_repository | quote }}
 azure_pip_index = {{ $azure_pip_index | quote }}
 azure_acr_registries = {{ $azure_acr_registries | quote }}
+work_org_display_name = {{ $work_org_display_name | quote }}
+work_vpn_portal = {{ $work_vpn_portal | quote }}
 azure_devops_org_personal = {{ $azure_devops_org_personal | quote }}
 azure_devops_username_personal = {{ $azure_devops_username_personal | quote }}
 azure_devops_email_personal = {{ $azure_devops_email_personal | quote }}

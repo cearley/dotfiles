@@ -30,7 +30,7 @@ The script SHALL open the GlobalProtect download portal in the default browser.
 
 #### Scenario: Open portal URL
 - **WHEN** GlobalProtect is not installed
-- **THEN** the script SHALL execute `open "https://vpn.yourcompany.com"`
+- **THEN** the script SHALL execute `open "https://<work_vpn_portal>"`, where `<work_vpn_portal>` is the locally configured `work_vpn_portal` chezmoi value
 - **AND** SHALL open the portal in the user's default web browser
 
 ### Requirement: Manual Installation Instructions
@@ -61,16 +61,18 @@ The script SHALL wait for the user to complete manual installation using the `wa
 - **AND** SHALL continue with the script execution
 
 ### Requirement: Post-Installation Instructions
-After successful installation, the script SHALL display GlobalProtect configuration instructions.
+After successful installation, the script SHALL display GlobalProtect configuration instructions,
+using the locally configured `work_vpn_portal` and `work_org_display_name` chezmoi values rather than
+a hardcoded hostname and employer name.
 
 #### Scenario: Display setup instructions
 - **WHEN** GlobalProtect installation is confirmed
 - **THEN** the script SHALL display instructions for:
   1. Launching GlobalProtect from Applications
   2. Opening the GlobalProtect client from menu bar
-  3. Entering 'vpn.yourcompany.com' in the Portal Address field
+  3. Entering the configured `work_vpn_portal` value in the Portal Address field
   4. Connecting to the VPN
-  5. Signing in with Contoso credentials
+  5. Signing in with the configured `work_org_display_name` credentials
   6. Authenticating with Okta MFA
   7. Verifying connection via gray shield icon
 

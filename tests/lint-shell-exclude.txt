@@ -3,7 +3,6 @@
 # Only shrinks: remove a file once it is fixed, never add one.
 home/.chezmoiscripts/run_after_darwin-99-report-script-failures.sh.tmpl
 home/.chezmoiscripts/run_once_after_darwin-80-setup-microsoft-defender.sh.tmpl
-home/.chezmoiscripts/run_once_after_darwin-82-setup-global-protect.sh.tmpl
 home/.chezmoiscripts/run_once_after_darwin-83-login-atuin.sh.tmpl
 home/.chezmoiscripts/run_once_after_darwin-85-configure-system-defaults.sh.tmpl
 home/.chezmoiscripts/run_once_before_darwin-05-install-rosetta.sh.tmpl
@@ -18,7 +17,6 @@ home/.chezmoiscripts/run_onchange_after_darwin-41-build-hcom-from-source.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-43-setup-age-key.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-44-migrate-claude-md-symlinks.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-46-setup-ssh-github.sh.tmpl
-home/.chezmoiscripts/run_onchange_after_darwin-47-setup-azure-auth.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-49-setup-ccenv.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-90-update-hosts.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-91-setup-cloudflare-tunnel.sh.tmpl

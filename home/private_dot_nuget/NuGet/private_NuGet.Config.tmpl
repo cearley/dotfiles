@@ -25,7 +25,7 @@
 {{- if $azure_nuget }}
     <azure>
       <add key="Username" value="{{ .azure_devops_username }}" />
-      <add key="ClearTextPassword" value="{{ keepassxcAttribute "Azure DevOps (Contoso)" "Access Token" }}" />
+      <add key="ClearTextPassword" value="{{ keepassxcAttribute (printf "Azure DevOps (%s)" .work_org_display_name) "Access Token" }}" />
     </azure>
 {{- end }}
   </packageSourceCredentials>

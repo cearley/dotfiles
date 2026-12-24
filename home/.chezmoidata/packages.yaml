@@ -251,7 +251,6 @@ packages:
           - 'wondelai/skills' # Wondelai's collection of skills
           - 'microsoftdocs/mcp' # Microsoft Docs MCP marketplace
           - 'https://github.com/Yeachan-Heo/oh-my-claudecode' # Oh My Claude code repository
-          - 'https://dev.azure.com/Contoso-Org/ContosoProject/_git/Acme.Utilities.Docs#dev' # Contoso ContosoProject Utilities Docs (dev branch)
           - 'aws/agent-toolkit-for-aws' # Official AWS agent toolkit
           - 'anthropics/skills' # Official skills from Anthropics
           - 'anthropics/claude-plugins-official' # Official Claude plugins from Anthropics
@@ -262,14 +261,14 @@ packages:
           - 'claude-code-setup@claude-plugins-official'
           - 'claude-md-management@claude-plugins-official'
           - 'chezmoi-tooling-guard@chezmoi-personal' # Replaces the retired claude-tooling-write-guard bash hook
-          - 'home-repo@chezmoi-personal' # Home-repo mod (replaces contoso-home bin/vp); user scope so its child role loads in every repo
+          - 'home-repo@chezmoi-personal' # Home-repo mod (replaces a local home-dir bin/vp helper); user scope so its child role loads in every repo
           - 'ccenv-profile-guard@chezmoi-personal' # Replaces the retired claude-profile-mismatch-guard bash hook; mod authored in cearley/zsh-claude-env
           - 'hcom-hud@hcom-hud' # hcom handle/status/unread band + /hcom roster pane; no-op outside hcom sessions
           - 'oh-my-claudecode@omc'
           - 'superpowers@claude-plugins-official'
           - 'timesheet-tools@timesheet-tools'
           # - 'example-skills@anthropic-agent-skills'  # removed 2026-08-21 /doctor: 5 lifetime uses, last Aug 2
-          # - 'fulcrum-skills@contoso-tools' # Project/local-only plugin
+          # - 'fulcrum-skills@local-tools' # Project/local-only plugin
         # codex:
         #   mcp_servers: []
         #   skills: []
