@@ -1,0 +1,21 @@
+{{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
+# SkillSpector baseline for the skillspector-triage skill
+# (home/dot_claude/skills/skillspector-triage).
+# Every suppressed entry below was manually verified against source on 2026-12-24 and
+# confirmed a false positive from `skillspector scan --no-llm` substring/pattern matching.
+version: 2
+scanner_version: "2.14.0"
+rules: []
+fingerprints:
+  - hash: sha256:a26b2a3d2bed4fcfc2be212e0a6fdad5f45401c4ba09cf08e1f7a0daaada1d55
+    rule_id: AST4
+    file: scripts/executable_skillspector-triage.py
+    reason: >-
+      subprocess.run is called with cmd as a list (['skillspector', *args]) and 
+      shell=False (the default, marked # noqa: S603) -- list-form argv with no shell 
+      means no shell metacharacter expansion is possible regardless of what skill_path 
+      contains, so this cannot be command injection. Mirrors the same accepted 
+      subprocess-to-skillspector pattern already in skillspector_utils.py.tmpl, which 
+      this script's own header comment cites.
+
+{{ end -}}
