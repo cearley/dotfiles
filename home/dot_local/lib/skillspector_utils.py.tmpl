@@ -220,7 +220,7 @@ def _skill_line(
     count = len(issues)
     ids = ", ".join(str(issue.get("id", "")) for issue in issues)
 
-    if baseline is not None and severity == "CRITICAL":
+    if baseline is not None and severity in ("CRITICAL", "HIGH"):
         baseline_name = f"{baseline.prefix}-{name}.yaml" if baseline.prefix else f"{name}.yaml"
         baseline_path = baseline.directory / baseline_name
         if baseline_path.is_file():
@@ -229,6 +229,8 @@ def _skill_line(
                 severity, recommendation, score, count, ids = corrected
 
     line = f"  - {name}: {severity}/{recommendation} (score {score}, {count} issue(s): {ids})"
+    if recommendation in ("CAUTION", "DO_NOT_INSTALL"):
+        line = f"{line} — run the skillspector-triage skill to review"
     line_color = color_for_recommendation(recommendation)
     return f"{line_color}{line}{NC}" if sys.stdout.isatty() and line_color else line
 

@@ -1,0 +1,56 @@
+{{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
+# SkillSpector baseline for the clean-claude-orphans skill
+# (home/dot_claude/skills/clean-claude-orphans).
+# Every suppressed entry below was manually verified against source on 2026-12-23 and
+# confirmed a false positive from `skillspector scan --no-llm` substring/pattern matching.
+version: 2
+scanner_version: "2.14.0"
+rules: []
+fingerprints:
+  - hash: sha256:08f2ffb27635fe4d712d59964ab3aa3783dec2107195fc84679840547e37a94d
+    rule_id: RP1
+    file: SKILL.md
+    reason: >-
+      Matched "npx skills" inside prose naming the install mechanism ("... rather than 
+      `npx skills add`; these never appear in ## orphans") -- not an actual unpinned 
+      npx invocation anywhere in this skill.
+
+  - hash: sha256:d418aca98d79acfd50733e4277d76b03a7ad54d4431ff1882538163c2b7a4858
+    rule_id: TM1
+    file: SKILL.md
+    reason: >-
+      A markdown table cell telling the human operator what to type by hand ("REMOVE: 
+      `rm -rf ~/.claude/skills/<name>`") -- documentation for a manual step, not a 
+      command this skill executes.
+
+  - hash: sha256:08059c53c4dd41c0aa556f11c6f9f7731b2f85256009757c16a5891a813d3e8b
+    rule_id: TM1
+    file: SKILL.md
+    reason: >-
+      Same table-cell documentation as the other two rm -rf matches at this line; a 
+      partial match of the same cell's text, not separate executable code.
+
+  - hash: sha256:31b2f7499d2a525bb7b11400239a4c3112cabe56dc7121c36cb7380577bba087
+    rule_id: TM1
+    file: SKILL.md
+    reason: >-
+      Same table-cell documentation as the other two rm -rf matches at this line; a 
+      partial match of the same cell's text, not separate executable code.
+
+  - hash: sha256:e76b2685a8cc308e385ad965130a41cc4ba7aa87f21a747f4257f28b75c6a4e2
+    rule_id: AS3
+    file: SKILL.md
+    reason: >-
+      "ls ~/.claude/skills/" appears in prose telling the human what to run manually to 
+      cross-check installed items against the plugin catalog -- not code that itself 
+      enumerates peer skills' files.
+
+  - hash: sha256:a054c580fb0baeac92e7da7a4dd41650d036ecbbd38d9c67a5d24edd868f9007
+    rule_id: RP1
+    file: scripts/list-claude-orphans.sh
+    reason: >-
+      Same "npx skills add" installer-name reference as the SKILL.md match, this time 
+      in a shell comment explaining why chezmoi-managed skills are excluded -- not an 
+      executed command.
+
+{{ end -}}

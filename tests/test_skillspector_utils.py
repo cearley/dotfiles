@@ -159,6 +159,61 @@ class TestBaseline:
         assert baseline.prefix == ""
 
 
+class TestSkillLineTriagePointer:
+    """A4: once a flagged skill's finding is surfaced, the summary line should point at the
+    skillspector-triage skill -- not just show a bare severity/recommendation."""
+
+    @staticmethod
+    def _skill(recommendation):
+        return {
+            "skill": {"name": "some-skill"},
+            "risk_assessment": {"severity": "MEDIUM", "recommendation": recommendation, "score": 40},
+            "issues": [{"id": "X1"}],
+        }
+
+    @pytest.mark.parametrize("recommendation", ["CAUTION", "DO_NOT_INSTALL"])
+    def test_pointer_present_for_flagged_recommendations(self, lib, tmp_path, recommendation):
+        line = lib._skill_line(self._skill(recommendation), tmp_path, tmp_path / "report.json", None)
+        assert "skillspector-triage" in line
+
+    def test_pointer_absent_for_safe(self, lib, tmp_path):
+        line = lib._skill_line(self._skill("SAFE"), tmp_path, tmp_path / "report.json", None)
+        assert "skillspector-triage" not in line
+
+
+class TestSkillLineBaselineRecheckSeverityGate:
+    """Regression test: the recheck used to fire only for CRITICAL; widened to include HIGH
+    too, so a correctly-triaged baseline for a HIGH-severity skill actually gets consulted."""
+
+    @staticmethod
+    def _skill(severity):
+        return {
+            "skill": {"name": "some-skill"},
+            "risk_assessment": {"severity": severity, "recommendation": "DO_NOT_INSTALL", "score": 80},
+            "issues": [{"id": "X1"}],
+        }
+
+    @pytest.mark.parametrize("severity", ["CRITICAL", "HIGH"])
+    def test_recheck_fires_for_critical_and_high(self, lib, tmp_path, monkeypatch, severity):
+        baseline_dir = tmp_path / "baselines"
+        baseline_dir.mkdir()
+        (baseline_dir / "some-skill.yaml").write_text("version: 2\n")
+        calls = []
+        monkeypatch.setattr(lib, "_rescan_with_baseline", lambda *a, **k: calls.append(a) or None)
+        lib._skill_line(self._skill(severity), tmp_path, tmp_path / "report.json", lib.Baseline(baseline_dir))
+        assert len(calls) == 1
+
+    @pytest.mark.parametrize("severity", ["MEDIUM", "LOW"])
+    def test_recheck_does_not_fire_below_high(self, lib, tmp_path, monkeypatch, severity):
+        baseline_dir = tmp_path / "baselines"
+        baseline_dir.mkdir()
+        (baseline_dir / "some-skill.yaml").write_text("version: 2\n")
+        calls = []
+        monkeypatch.setattr(lib, "_rescan_with_baseline", lambda *a, **k: calls.append(a) or None)
+        lib._skill_line(self._skill(severity), tmp_path, tmp_path / "report.json", lib.Baseline(baseline_dir))
+        assert len(calls) == 0
+
+
 class TestLoadExcludedSuffixes:
     def test_only_at_prefixed_lines_are_kept(self, skills_tool, tmp_path, monkeypatch):
         exclude_file = tmp_path / "exclude.txt"

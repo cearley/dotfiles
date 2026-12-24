@@ -186,7 +186,7 @@ skillspector_scan_and_summarize() {
         "\(.skill.name)\t\(.risk_assessment.severity)\t\(.risk_assessment.recommendation)\t\(.risk_assessment.score)\t\(.issues | length)\t" + ([.issues[].id] | join(", "))' \
         "$report" | while IFS=$'\t' read -r name sev rec score count ids; do
         local baseline="${baseline_dir:+$baseline_dir/${baseline_prefix:+${baseline_prefix}-}${name}.yaml}"
-        if [ -n "$baseline_dir" ] && [ "$sev" = "CRITICAL" ] && [ -f "$baseline" ]; then
+        if [ -n "$baseline_dir" ] && { [ "$sev" = "CRITICAL" ] || [ "$sev" = "HIGH" ]; } && [ -f "$baseline" ]; then
             local single_report
             single_report="$(dirname "$report")/$(basename "${report%.json}")-${name}-baselined.json"
             if skillspector scan "$scan_path/$name" --no-llm --format json --baseline "$baseline" --output "$single_report" >/dev/null 2>&1; then
@@ -198,6 +198,9 @@ skillspector_scan_and_summarize() {
             fi
         fi
         local line="  - $name: $sev/$rec (score $score, $count issue(s): $ids)"
+        if [ "$rec" = "CAUTION" ] || [ "$rec" = "DO_NOT_INSTALL" ]; then
+            line="$line — run the skillspector-triage skill to review"
+        fi
         local line_color
         line_color="$(color_for_recommendation "$rec")"
         if [ -t 1 ] && [ -n "$line_color" ]; then

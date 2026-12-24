@@ -1,0 +1,74 @@
+{{- if has "ai" .tags -}}
+---
+name: skillspector-triage
+description: >
+  Turns a CAUTION/DO_NOT_INSTALL skillspector finding into a reviewed baseline suppression
+  file. Use this when a skillspector scan (darwin-36-5, scan-claude-plugin-skills, or
+  scan-claude-plugin-marketplaces) flags a skill and it needs triaging: judging each finding
+  false-positive vs. genuine and writing home/dot_local/lib/skillspector-baselines/<name>.yaml.tmpl.
+---
+
+# SkillSpector Triage
+
+Turn a flagged skill's findings into a reviewed `home/dot_local/lib/skillspector-baselines/<name>.yaml.tmpl`,
+matching the format `omc-statechart.yaml.tmpl` and `setup-memory-workflow.yaml.tmpl` already
+establish: suppress confirmed false positives with a specific, falsifiable reason; leave every
+genuine finding unsuppressed and explicitly called out in the header.
+
+The mechanical steps (running skillspector, pairing each finding with its correct suppression
+hash, formatting the final file) are a script. The judgment step (false-positive vs. genuine)
+is yours — read the real source, don't guess from the snippet alone.
+
+## Workflow
+
+1. **Extract.** Run:
+   ```
+   scripts/executable_skillspector-triage.py extract <skill-name-or-path> --output /tmp/findings.json
+   ```
+   `<skill-name-or-path>` can be a bare skill name (resolved under `~/.claude/skills`, or via
+   the last local scan report) or an installed path directly.
+
+2. **Judge every finding.** Read the findings file. For each entry, read the real source file
+   at `file:start_line` — not just the included snippet — for full context. Judge
+   false-positive vs. genuine, same bar as the two existing baselines: cite the actual guard,
+   negation, or mechanism that makes it safe (e.g. "guarded by a dual-marker ownership check
+   before deleting"), never a generic excuse. **Default to genuine on any real uncertainty** —
+   leaving a finding unsuppressed is the safer default; a human reviews it later.
+
+3. **Write the decisions file** (plain JSON, one entry per finding, keyed by `hash`):
+   ```json
+   {
+     "sha256:...": {"keep_baseline": true, "reason": "Specific, falsifiable reason here."},
+     "sha256:...": {"keep_baseline": false, "reason": "Why this one is left genuine."}
+   }
+   ```
+
+4. **Build.** Run:
+   ```
+   scripts/executable_skillspector-triage.py build /tmp/findings.json /tmp/decisions.json \
+       --name <skill-name> --source <installed-path> \
+       --output home/dot_local/lib/skillspector-baselines/<skill-name>.yaml.tmpl
+   ```
+
+5. **Verify.** Render it (`tests/run-template <output path>`), then:
+   ```
+   scripts/executable_skillspector-triage.py verify <skill-name-or-path> <rendered-baseline-file>
+   ```
+   Confirm it parses, the risk score/severity/recommendation drops as expected, and every
+   intentionally-unsuppressed finding still appears in the printed issue list — nothing
+   over-suppressed by mistake.
+
+6. **Report, don't commit.** Tell the user the resulting severity/recommendation and list
+   every finding left genuine for their attention. Never commit — this repo's standing rule is
+   nothing committed unless asked.
+
+## Notes
+
+- `~/.claude/.skillspector-reports/claude-skills.json` (and the per-profile/marketplace report
+  dirs the other two scan pieces write) is where a flagged skill is first noticed; this skill
+  takes over from there.
+- The baseline recheck in `skillspector-utils.sh.tmpl`/`skillspector_utils.py.tmpl` only fires
+  for CRITICAL and HIGH severity — a baseline for a MEDIUM-severity skill is written but never
+  automatically consulted by the existing scan tools (only by a manual
+  `skillspector scan --baseline` run).
+{{ end -}}
