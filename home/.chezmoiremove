@@ -23,3 +23,7 @@
 # memory-distiller removed (2026-12-25): abandoned 2026-11-06, never wired up.
 .local/bin/memory-distiller
 .local/share/memory-distiller
+
+# emergency-sync removed (2026-12-25): retired rather than fixed; it could report success
+# without having backed anything up.
+bin/emergency-sync.sh
