@@ -19,3 +19,7 @@
 # Claude Code mod in this repo's own chezmoi-personal marketplace (packages.yaml installs
 # it machine-wide). Same orphaned-leftover reasoning as the entry above.
 .local/bin/claude-tooling-write-guard
+
+# memory-distiller removed (2026-12-25): abandoned 2026-11-06, never wired up.
+.local/bin/memory-distiller
+.local/share/memory-distiller

@@ -3,7 +3,7 @@
 Run:  uv run --with pytest python -m pytest tests/test_skillspector_utils.py -q
 
 Each .tmpl is rendered once per module (via tests/run-template, this machine's real chezmoi
-data) into a temp file and loaded by path, same technique as tests/test_memory_distiller.py.
+data) into a temp file and loaded by path.
 skillspector_utils is pre-registered in sys.modules before the two scripts are loaded, so
 their own `sys.path.insert(~/.local/lib)` + `from skillspector_utils import ...` resolves to
 this freshly-rendered copy regardless of what (if anything) is actually deployed there.
