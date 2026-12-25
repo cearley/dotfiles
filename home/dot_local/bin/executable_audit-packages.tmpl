@@ -11,6 +11,7 @@ set -euo pipefail
 {{- $sourceDir := .chezmoi.sourceDir }}
 
 source "{{ $sourceDir }}/scripts/shared-utils.sh"
+# shellcheck source=/dev/null
 source "$HOME/.local/lib/audit-claude-code.sh"
 # PACKAGES_YAML comes from the sourced library above — it computes the identical path from
 # .chezmoi.sourceDir, so this caller doesn't redeclare it.
@@ -41,7 +42,7 @@ ACTIVE_TAGS=()
 for arg in "$@"; do
     case "$arg" in
         --strict) STRICT=true ;;
-        --help|-h)
+        --help | -h)
             echo "Usage: audit-packages [--strict] [--help]"
             echo ""
             echo "Lists packages installed on this machine but not declared in packages.yaml."
@@ -118,7 +119,7 @@ declared_for_tag() {
     tmp=$(mktemp)
 
     for tag in "${ACTIVE_TAGS[@]}"; do
-        yq ".packages.darwin.${tag}.${key}[]?" "$PACKAGES_YAML" 2>/dev/null >> "$tmp" || true
+        yq ".packages.darwin.${tag}.${key}[]?" "$PACKAGES_YAML" 2>/dev/null >>"$tmp" || true
     done
 
     sort -u "$tmp"
@@ -134,8 +135,8 @@ declared_for_tag() {
 brewfile_declared() {
     local keyword="$1"
     [[ -n "$BREWFILE" && -f "$BREWFILE" ]] || return 0
-    grep -oE "^[[:space:]]*${keyword}[[:space:]]+\"[^\"]+\"" "$BREWFILE" 2>/dev/null \
-        | sed -E "s/^[[:space:]]*${keyword}[[:space:]]+\"([^\"]+)\"/\1/"
+    grep -oE "^[[:space:]]*${keyword}[[:space:]]+\"[^\"]+\"" "$BREWFILE" 2>/dev/null |
+        sed -E "s/^[[:space:]]*${keyword}[[:space:]]+\"([^\"]+)\"/\1/"
 }
 
 # ---------------------------------------------------------------------------
@@ -205,7 +206,7 @@ print_uninstall_hint() {
         while IFS= read -r item; do
             [[ -z "$item" ]] && continue
             echo "   ${prefix} ${item}" >&2
-        done <<< "$orphans"
+        done <<<"$orphans"
     else
         local items
         items=$(echo "$orphans" | tr '\n' ' ' | sed 's/[[:space:]]*$//')
@@ -220,16 +221,16 @@ print_uninstall_hint() {
 # ---------------------------------------------------------------------------
 report_orphans() {
     local label="$1"
-    local installed_file="$2"   # sorted list of installed items
-    local declared_file="$3"    # list of declared items (will be sorted internally)
-    local uninstall_prefix="${4:-}"          # optional: command prefix for hint
-    local uninstall_mode="${5:-one_line}"    # "one_line" or "per_line"
+    local installed_file="$2"             # sorted list of installed items
+    local declared_file="$3"              # list of declared items (will be sorted internally)
+    local uninstall_prefix="${4:-}"       # optional: command prefix for hint
+    local uninstall_mode="${5:-one_line}" # "one_line" or "per_line"
 
     print_message "info" "=== ${label} ==="
 
     local sorted_declared orphans
     sorted_declared=$(mktemp)
-    sort "$declared_file" > "$sorted_declared"
+    sort "$declared_file" >"$sorted_declared"
 
     orphans=$(comm -23 "$installed_file" "$sorted_declared" || true)
     rm -f "$sorted_declared"
@@ -277,12 +278,15 @@ audit_brews() {
 
     # Installed-on-request formulae; -r flag available since Homebrew 3.x
     if brew leaves -r &>/dev/null; then
-        brew leaves -r 2>/dev/null | sort > "$installed"
+        brew leaves -r 2>/dev/null | sort >"$installed"
     else
-        brew list --installed-on-request 2>/dev/null | sort > "$installed"
+        brew list --installed-on-request 2>/dev/null | sort >"$installed"
     fi
 
-    { declared_for_tag "brews"; brewfile_declared "brew"; } | sort -u > "$declared"
+    {
+        declared_for_tag "brews"
+        brewfile_declared "brew"
+    } | sort -u >"$declared"
     report_orphans "Homebrew Formulae" "$installed" "$declared" "brew uninstall" "one_line"
     rm -f "$installed" "$declared"
 }
@@ -292,8 +296,11 @@ audit_casks() {
     installed=$(mktemp)
     declared=$(mktemp)
 
-    brew list --cask -1 2>/dev/null | sort > "$installed"
-    { declared_for_tag "casks"; brewfile_declared "cask"; } | sort -u > "$declared"
+    brew list --cask -1 2>/dev/null | sort >"$installed"
+    {
+        declared_for_tag "casks"
+        brewfile_declared "cask"
+    } | sort -u >"$declared"
     report_orphans "Homebrew Casks" "$installed" "$declared" "brew uninstall --cask" "one_line"
     rm -f "$installed" "$declared"
 }
@@ -303,14 +310,14 @@ audit_taps() {
     installed=$(mktemp)
     declared=$(mktemp)
 
-    brew tap 2>/dev/null | sort > "$installed"
+    brew tap 2>/dev/null | sort >"$installed"
 
     # Union of top-level darwin taps, per-tag taps, and machine-Brewfile taps
     {
         yq '.packages.darwin.taps[]?' "$PACKAGES_YAML" 2>/dev/null || true
         declared_for_tag "taps"
         brewfile_declared "tap"
-    } | sort -u > "$declared"
+    } | sort -u >"$declared"
 
     report_orphans "Homebrew Taps" "$installed" "$declared" "brew untap" "per_line"
     rm -f "$installed" "$declared"
@@ -340,7 +347,7 @@ audit_uv() {
     local installed declared_raw installed_file declared_file
     installed=$(uv tool list 2>/dev/null | grep -v '^\s*-' | awk '{print $1}' | sort)
     installed_file=$(mktemp)
-    echo "$installed" > "$installed_file"
+    echo "$installed" >"$installed_file"
 
     # Declared: normalize each spec to tool name
     declared_raw=$(declared_for_tag "uv")
@@ -348,7 +355,7 @@ audit_uv() {
     while IFS= read -r spec; do
         [[ -z "$spec" ]] && continue
         normalize_uv_spec "$spec"
-    done <<< "$declared_raw" | sort -u > "$declared_file"
+    done <<<"$declared_raw" | sort -u >"$declared_file"
 
     local orphans orphan_count
     orphans=$(comm -23 "$installed_file" "$declared_file" || true)
@@ -374,17 +381,17 @@ audit_bun() {
     # Installed: parse tree output (├── or └── pkg@ver → pkg)
     local installed declared_raw installed_file declared_file
     installed_file=$(mktemp)
-    bun pm ls -g 2>/dev/null \
-        | sed -nE 's/^[├└]── (.*)/\1/p' \
-        | sed -E 's/@[^@]+$//' \
-        | sort > "$installed_file"
+    bun pm ls -g 2>/dev/null |
+        sed -nE 's/^[├└]── (.*)/\1/p' |
+        sed -E 's/@[^@]+$//' |
+        sort >"$installed_file"
 
     declared_raw=$(declared_for_tag "bun")
     declared_file=$(mktemp)
     while IFS= read -r spec; do
         [[ -z "$spec" ]] && continue
         normalize_bun_spec "$spec"
-    done <<< "$declared_raw" | sort -u > "$declared_file"
+    done <<<"$declared_raw" | sort -u >"$declared_file"
 
     local orphans orphan_count
     orphans=$(comm -23 "$installed_file" "$declared_file" || true)
@@ -410,10 +417,10 @@ audit_cargo() {
     # Installed: lines ending in ":" contain "crate vX.Y.Z [(...)]:"
     local installed_file declared_file
     installed_file=$(mktemp)
-    cargo install --list 2>/dev/null \
-        | grep ':$' \
-        | awk '{print $1}' \
-        | sort > "$installed_file"
+    cargo install --list 2>/dev/null |
+        grep ':$' |
+        awk '{print $1}' |
+        sort >"$installed_file"
 
     local declared_raw
     declared_raw=$(declared_for_tag "cargo")
@@ -421,7 +428,7 @@ audit_cargo() {
     while IFS= read -r spec; do
         [[ -z "$spec" ]] && continue
         normalize_cargo_spec "$spec"
-    done <<< "$declared_raw" | sort -u > "$declared_file"
+    done <<<"$declared_raw" | sort -u >"$declared_file"
 
     report_orphans "Cargo Crates" "$installed_file" "$declared_file" "cargo uninstall" "one_line"
     rm -f "$installed_file" "$declared_file"
@@ -459,11 +466,11 @@ audit_sdkman() {
             local item="${cand} ${ver}"
 
             # Check: declared as exact "candidate version"?
-            if echo "$declared_raw" | grep -qxF "$item"; then
+            if grep -qxF "$item" <<<"$declared_raw"; then
                 continue
             fi
             # Check: declared as bare "candidate" (any version accepted)?
-            if echo "$declared_raw" | grep -qxF "$cand"; then
+            if grep -qxF "$cand" <<<"$declared_raw"; then
                 continue
             fi
 

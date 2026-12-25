@@ -121,10 +121,10 @@ claude_chezmoi_personal_plugins_jsonl() {
 # ---------------------------------------------------------------------------
 _claude_installed_via_json_or_text() {
     local out_file="$1" json_fn="$2" text_fn="$3"
-    if "$json_fn" > "$out_file" 2>/dev/null; then
+    if "$json_fn" >"$out_file" 2>/dev/null; then
         :
     else
-        "$text_fn" > "$out_file" 2>/dev/null || true
+        "$text_fn" >"$out_file" 2>/dev/null || true
     fi
 }
 
@@ -144,10 +144,10 @@ _claude_marketplaces_installed_json() {
     # `.git`), but packages.yaml declares the same marketplace without it — strip it so
     # the two sides can actually match. No-op for `github`/`directory` sources, whose
     # `.repo`/`.path` never carry a `.git` suffix.
-    claude plugins marketplace list --json 2>/dev/null \
-        | jq -r '.[] | if .source == "github" then .repo elif .source == "directory" then .path else .url end' 2>/dev/null \
-        | sed 's/\.git$//' \
-        | sort
+    claude plugins marketplace list --json 2>/dev/null |
+        jq -r '.[] | if .source == "github" then .repo elif .source == "directory" then .path else .url end' 2>/dev/null |
+        sed 's/\.git$//' |
+        sort
 }
 
 _claude_marketplaces_installed_text() {
@@ -172,7 +172,7 @@ claude_orphan_plugins_jsonl() {
     {
         declared_for_agent "claude_code" "plugins"
         jq -Rr --arg suffix "$CHEZMOI_PERSONAL_SUFFIX" 'select(endswith($suffix))' "$installed_file" 2>/dev/null || true
-    } | sort -u > "$declared_file"
+    } | sort -u >"$declared_file"
 
     _claude_emit_orphans_jsonl "plugin" "$installed_file" "$declared_file"
 
@@ -190,11 +190,11 @@ claude_orphan_marketplaces_jsonl() {
 
     _claude_installed_via_json_or_text "$installed_file" _claude_marketplaces_installed_json _claude_marketplaces_installed_text
 
-    declared_for_agent "claude_code" "plugin_marketplaces" \
-        | sed 's/#[^#]*$//' \
-        | sed "s|\$HOME|$HOME|" \
-        | sed 's/\.git$//' \
-        | sort > "$declared_file"
+    declared_for_agent "claude_code" "plugin_marketplaces" |
+        sed 's/#[^#]*$//' |
+        sed "s|\$HOME|$HOME|" |
+        sed 's/\.git$//' |
+        sort >"$declared_file"
 
     _claude_emit_orphans_jsonl "marketplace" "$installed_file" "$declared_file"
 
@@ -218,9 +218,9 @@ _claude_wildcard_prefix() {
     local spec="$1"
     local org
     org=$(echo "$spec" | cut -d'/' -f1)
-    echo "$org" \
-        | sed -E 's/(ai|hq|io|dev|co|labs|inc|app|apps|tech|ware|js|ly)$//' \
-        | sed -E 's/[-_]+$//'
+    echo "$org" |
+        sed -E 's/(ai|hq|io|dev|co|labs|inc|app|apps|tech|ware|js|ly)$//' |
+        sed -E 's/[-_]+$//'
 }
 
 # ---------------------------------------------------------------------------
@@ -235,7 +235,7 @@ _claude_skill_attributed_to_wildcard() {
         [[ -z "$wc_spec" ]] && continue
         prefix=$(_claude_wildcard_prefix "$wc_spec")
         [[ -n "$prefix" && "$skill_name" == "${prefix}"* ]] && return 0
-    done <<< "$wildcards"
+    done <<<"$wildcards"
     return 1
 }
 
@@ -265,7 +265,7 @@ _claude_split_skill_specs() {
 
         # --skill <name...> flag: variadic, one or more names before next -flag/end.
         local -a spec_toks
-        read -ra spec_toks <<< "$spec"
+        read -ra spec_toks <<<"$spec"
         local ti=0
         while [[ $ti -lt ${#spec_toks[@]} ]]; do
             if [[ "${spec_toks[$ti]}" == "--skill" ]]; then
@@ -283,7 +283,7 @@ _claude_split_skill_specs() {
         if [[ "$matched" == false ]]; then
             __wildcards="${__wildcards}${spec}"$'\n'
         fi
-    done <<< "$declared_specs"
+    done <<<"$declared_specs"
 }
 
 # ---------------------------------------------------------------------------
@@ -349,9 +349,9 @@ claude_orphan_skills_jsonl() {
         [[ "$classification" == "orphan" ]] || continue
 
         local bundled_by
-        bundled_by=$(claude_chezmoi_personal_plugins_jsonl 2>/dev/null \
-            | jq -r --arg skill "$skill_name" 'select(.skills | index($skill)) | .name' 2>/dev/null \
-            | head -n1)
+        bundled_by=$(claude_chezmoi_personal_plugins_jsonl 2>/dev/null |
+            jq -r --arg skill "$skill_name" 'select(.skills | index($skill)) | .name' 2>/dev/null |
+            head -n1)
 
         if [[ -n "$bundled_by" ]]; then
             orphans="${orphans}$(jq -cn --arg item "$skill_name" --arg tag "bundled-by:${bundled_by}" '{category: "skill", item: $item, skill_tag: $tag}')"$'\n'
@@ -427,13 +427,13 @@ claude_orphan_mcp_servers_jsonl() {
     local settings_file
     for settings_file in "${CLAUDE_ALL_SETTINGS[@]}"; do
         [[ -f "$settings_file" ]] || continue
-        jq -r '.mcpServers // {} | keys[]' "$settings_file" 2>/dev/null >> "$installed_file" || true
+        jq -r '.mcpServers // {} | keys[]' "$settings_file" 2>/dev/null >>"$installed_file" || true
     done
 
     sort -u "$installed_file" -o "$installed_file"
 
-    yq ".packages.darwin.ai.agents.claude_code.mcp_servers[]?.name" "$PACKAGES_YAML" 2>/dev/null \
-        | sort -u > "$declared_file"
+    yq ".packages.darwin.ai.agents.claude_code.mcp_servers[]?.name" "$PACKAGES_YAML" 2>/dev/null |
+        sort -u >"$declared_file"
 
     _claude_emit_orphans_jsonl "mcp_server" "$installed_file" "$declared_file"
 
@@ -456,9 +456,9 @@ _claude_fix_project_scope_enabled() {
     local plugins_json="$1"
 
     local project_paths
-    project_paths=$(echo "$plugins_json" \
-        | jq -r '.[] | select(.scope == "project" or .scope == "local") | .projectPath // empty' \
-        | sort -u)
+    project_paths=$(echo "$plugins_json" |
+        jq -r '.[] | select(.scope == "project" or .scope == "local") | .projectPath // empty' |
+        sort -u)
 
     local path corrected
     while IFS= read -r path; do
@@ -477,8 +477,8 @@ _claude_fix_project_scope_enabled() {
                 else .
                 end
               )
-        ' <<< "$plugins_json" 2>/dev/null) || continue
-    done <<< "$project_paths"
+        ' <<<"$plugins_json" 2>/dev/null) || continue
+    done <<<"$project_paths"
 
     printf '%s' "$plugins_json"
 }

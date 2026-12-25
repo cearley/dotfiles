@@ -110,16 +110,16 @@ detect_profile_drift() {
 
     while IFS= read -r skill; do
         [[ -z "$skill" ]] && continue
-        if jq -e --arg s "$skill" '.skillOverrides[$s]? == "off"' "$settings_file" >/dev/null 2>&1 \
-            && ! jq -e --arg s "$skill" '.skillOverrides[$s]? == "off"' <<<"$baseline_json" >/dev/null 2>&1; then
+        if jq -e --arg s "$skill" '.skillOverrides[$s]? == "off"' "$settings_file" >/dev/null 2>&1 &&
+            ! jq -e --arg s "$skill" '.skillOverrides[$s]? == "off"' <<<"$baseline_json" >/dev/null 2>&1; then
             printf '%s\tskillOverrides\t%s\toff\n' "$name" "$skill"
         fi
     done < <(native_skills)
 
     while IFS= read -r plugin; do
         [[ -z "$plugin" ]] && continue
-        if jq -e --arg p "$plugin" '.enabledPlugins[$p]? == false' "$settings_file" >/dev/null 2>&1 \
-            && ! jq -e --arg p "$plugin" '.enabledPlugins[$p]? == false' <<<"$baseline_json" >/dev/null 2>&1; then
+        if jq -e --arg p "$plugin" '.enabledPlugins[$p]? == false' "$settings_file" >/dev/null 2>&1 &&
+            ! jq -e --arg p "$plugin" '.enabledPlugins[$p]? == false' <<<"$baseline_json" >/dev/null 2>&1; then
             printf '%s\tenabledPlugins\t%s\tfalse\n' "$name" "$plugin"
         fi
     done < <(declared_plugins)
@@ -202,7 +202,7 @@ run_session_start() {
         echo "Claude Code override drift detected for this profile — run check-claude-overrides for detail."
     fi
 
-    printf '%s\n' "$new_lines" > "$state_file" 2>/dev/null || true
+    printf '%s\n' "$new_lines" >"$state_file" 2>/dev/null || true
     exit 0
 }
 
@@ -244,8 +244,8 @@ run_fix() {
     local tmp_file
     tmp_file="$(mktemp)"
     if ! jq --arg kind "$kind" --arg k "$key" --argjson v "$live_value" '.[$kind][$k] = $v' \
-            "$baseline_path" > "$tmp_file" \
-        || [[ "$(jq -c --arg kind "$kind" --arg k "$key" '.[$kind][$k]' "$tmp_file")" != "$live_value" ]]; then
+        "$baseline_path" >"$tmp_file" ||
+        [[ "$(jq -c --arg kind "$kind" --arg k "$key" '.[$kind][$k]' "$tmp_file")" != "$live_value" ]]; then
         rm -f "$tmp_file"
         echo "error: verification failed — ${kind}.${key} not written as ${live_value}; ${baseline_path} left unchanged" >&2
         exit 1
