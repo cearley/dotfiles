@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -50,6 +51,17 @@ def _load(path: Path, module_name: str):
     sys.modules[module_name] = mod
     spec.loader.exec_module(mod)
     return mod
+
+
+@pytest.fixture(scope="module", autouse=True)
+def stub_skillspector(tmp_path_factory):
+    """The cache key includes `skillspector --version`; a stub means the real tool isn't needed."""
+    stub = tmp_path_factory.mktemp("stub-bin") / "skillspector"
+    stub.write_text("#!/bin/sh\necho skillspector-stub 0.0.0\n")
+    stub.chmod(0o755)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("PATH", str(stub.parent), prepend=os.pathsep)
+        yield
 
 
 @pytest.fixture(scope="module")

@@ -30,6 +30,12 @@ check() {
     fi
 }
 
+# The cache key includes the tool's version; a stub means the real tool isn't needed.
+mkdir -p "$scratch/stub"
+printf '#!/bin/sh\necho "skillspector-stub 0.0.0"\n' >"$scratch/stub/skillspector"
+chmod +x "$scratch/stub/skillspector"
+PATH="$scratch/stub:$PATH"
+
 scan_dir="$scratch/skills"
 mkdir -p "$scan_dir"
 echo "fake skill content" >"$scan_dir/SKILL.md"

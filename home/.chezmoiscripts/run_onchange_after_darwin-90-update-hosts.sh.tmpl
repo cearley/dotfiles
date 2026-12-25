@@ -66,10 +66,12 @@ backup_hosts() {
     fi
 }
 
-# Print the hosts file without chezmoi-managed lines. grep exits 1 when nothing is left; any
-# other failure must stop the script before it overwrites the hosts file.
+# Print the hosts file without chezmoi-managed lines. Read it separately: sudo and grep both
+# exit 1, and a refused password must not look like "no lines left" and empty the hosts file.
 unmanaged_hosts() {
-    sudo grep -v "# chezmoi-managed" "$HOSTS_FILE" || [ $? -eq 1 ]
+    local current
+    current=$(sudo cat "$HOSTS_FILE") || return 1
+    grep -v "# chezmoi-managed" <<<"$current" || [ $? -eq 1 ]
 }
 
 # Replace the hosts file. mv keeps the temp file's owner and mode, so set them first: a

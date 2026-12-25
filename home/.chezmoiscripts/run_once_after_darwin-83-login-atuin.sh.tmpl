@@ -41,8 +41,9 @@ print_message "info" "Logging in to atuin sync..."
 stored_key={{ $key | shellQuote }}
 
 # Re-key only if the keys differ: purge deletes every record the current key can't decrypt.
-# The stored key may be in either format that atuin prints.
-if [ "$(atuin key)" != "$stored_key" ] && [ "$(atuin key --base64)" != "$stored_key" ]; then
+# The stored key may be in either format that atuin prints. No key at all means nothing to compare.
+current_key=$(atuin key)
+if [ -n "$current_key" ] && [ "$current_key" != "$stored_key" ] && [ "$(atuin key --base64)" != "$stored_key" ]; then
     print_message "info" "Re-keying atuin store..."
     atuin store purge >/dev/null 2>&1 || true
     atuin store rekey "$stored_key" >/dev/null 2>&1 || true
