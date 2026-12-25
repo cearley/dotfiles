@@ -1,6 +1,6 @@
 ---
 name: chezmoi-expert
-description: Repo-specific chezmoi workflow and troubleshooting for this dotfiles repo — resolving "has changed since chezmoi last wrote it?" drift warnings, choosing between create_/modify_/template-edit, template testing, and this repo's KeePassXC/non-interactive quirks. Use for chezmoi apply/diff/status/update questions, drift or "set up a new machine" questions in this repo. Does NOT cover generic chezmoi command syntax, flags, or package/external management (see the `chezmoi` skill for that).
+description: Repo-specific chezmoi workflow and troubleshooting for this dotfiles repo — resolving "has changed since chezmoi last wrote it?" drift warnings, choosing between create_/modify_/template-edit, template testing, and this repo's KeePassXC/non-interactive quirks. Use for chezmoi apply/diff/status/update questions, drift or "set up a new machine" questions in this repo. Does NOT cover generic chezmoi command syntax, flags, or package/external management (see `openspec/specs/package-management/` and `openspec/specs/external-dependency-pinning/`).
 ---
 
 # Chezmoi Expert (this repo)

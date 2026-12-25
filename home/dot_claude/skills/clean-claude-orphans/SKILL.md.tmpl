@@ -22,7 +22,7 @@ against `packages.yaml`, starting from `audit-packages`'s findings. For every or
 **REMOVE**, **KEEP**, or **DECLARE** — confirm the full plan with the user before removing
 anything.
 
-Use the `chezmoi` skill to DECLARE an item back into `packages.yaml`. For the mirror-image
+To DECLARE an item, add it back to `packages.yaml`. For the mirror-image
 case — a declared item locally disabled via `skillOverrides`/`enabledPlugins` — run
 `check-claude-overrides` instead.
 {{- if $claudeEnvs }}
@@ -121,7 +121,7 @@ Fold any match into the same confirm-then-execute plan as Step 3 — don't run t
 List every orphan (and Step 2.5 candidate) with its verdict and a one-line reason. Confirm the
 whole plan, or adjust specific items, before running anything destructive. Remove plugins
 sourced from a marketplace before removing that marketplace. For DECLARE items, edit
-`packages.yaml` via the `chezmoi` skill instead of touching installed state.
+`packages.yaml` instead of touching installed state.
 
 ### Removing a plugin: scope determines the procedure
 

@@ -80,7 +80,7 @@ The Claude Code skill at `.claude/skills/chezmoi-expert/`. Despite the name, it 
 to this repo's setup: resolving "has changed since chezmoi last wrote it?" drift,
 `create_`/`modify_`/template-edit choices, and this repo's KeePassXC/SOPS+age
 non-interactive quirks. Generic chezmoi command syntax, flags, and attribute-prefix
-meanings are deliberately left to `chezmoi --help`, not restated here. Also
-distinct from the separate `chezmoi` skill, which covers package/external-dependency
-management — a chezmoi-expert question about package management is out of scope.
+meanings are deliberately left to `chezmoi --help`, not restated here. Package and
+external-dependency management is also out of scope — see
+`openspec/specs/package-management/` and `openspec/specs/external-dependency-pinning/`.
 Canonical: `.claude/skills/chezmoi-expert/SKILL.md`
