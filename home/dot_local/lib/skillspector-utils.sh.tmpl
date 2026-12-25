@@ -182,9 +182,10 @@ skillspector_scan_and_summarize() {
         print_message "info" "$summary_line"
     fi
 
-    jq -r '.skills[] | select((.issues | length) > 0) |
-        "\(.skill.name)\t\(.risk_assessment.severity)\t\(.risk_assessment.recommendation)\t\(.risk_assessment.score)\t\(.issues | length)\t" + ([.issues[].id] | join(", "))' \
-        "$report" | while IFS=$'\t' read -r name sev rec score count ids; do
+    # One-line pipeline below: shfmt 3.14 and 3.15 indent a multi-line one differently.
+    local flagged_skills='.skills[] | select((.issues | length) > 0) |
+        "\(.skill.name)\t\(.risk_assessment.severity)\t\(.risk_assessment.recommendation)\t\(.risk_assessment.score)\t\(.issues | length)\t" + ([.issues[].id] | join(", "))'
+    jq -r "$flagged_skills" "$report" | while IFS=$'\t' read -r name sev rec score count ids; do
         local baseline="${baseline_dir:+$baseline_dir/${baseline_prefix:+${baseline_prefix}-}${name}.yaml}"
         if [ -n "$baseline_dir" ] && { [ "$sev" = "CRITICAL" ] || [ "$sev" = "HIGH" ]; } && [ -f "$baseline" ]; then
             local single_report
