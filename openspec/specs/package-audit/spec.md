@@ -72,11 +72,12 @@ The audit SHALL produce orphan reports for each of the following package manager
 #### Scenario: UV tools section
 - **WHEN** the `uv` command is available
 - **THEN** the audit SHALL list installed UV tools not declared under any active tag's `uv` list
-- **AND** comparison SHALL normalize entries by stripping version pins (`==X.Y.Z`), git URLs (`git+...`), and version suffixes (`@latest`)
+- **AND** comparison SHALL normalize entries by stripping installer options (`--python 3.13`), quotes, extras (`[mcp]`), version constraints (`==X.Y.Z`, `>=1,<2`), git URLs (`git+...`), and version suffixes (`@latest`)
 
 #### Scenario: Bun global packages section
 - **WHEN** the `bun` command is available
 - **THEN** the audit SHALL list globally-installed Bun packages not declared under any active tag's `bun` list
+- **AND** comparison SHALL ignore installer options and version suffixes, and keep the leading `@` of a scoped name
 
 #### Scenario: Cargo crates section
 - **WHEN** the `cargo` command is available
@@ -87,6 +88,12 @@ The audit SHALL produce orphan reports for each of the following package manager
 - **WHEN** the `sdk` command is available
 - **THEN** the audit SHALL list installed SDKMAN candidate versions not declared under `packages.darwin.dev.sdkman`
 - **AND** SHALL only run when the `dev` tag is active
+
+#### Scenario: Claude Code MCP servers section
+- **WHEN** the `claude` command is available
+- **AND** the `ai` tag is active
+- **THEN** the audit SHALL list user-scope MCP servers from every profile's `.claude.json` not declared in `packages.yaml`
+- **AND** SHALL NOT list servers scoped to a single project
 
 #### Scenario: Claude Code plugins section
 - **WHEN** the `claude` command is available
@@ -242,7 +249,7 @@ After listing orphans in any manager section, the audit SHALL print a suggested 
   - SDKMAN candidates: `sdk uninstall`
   - Claude Code plugins: `claude plugins uninstall`
   - Claude Code plugin marketplaces: `claude plugins marketplace remove`
-  - Claude Code MCP servers: `claude mcp remove`
+  - Claude Code MCP servers: `env CLAUDE_CONFIG_DIR=<profile dir> claude mcp remove -s user`, or `env -u CLAUDE_CONFIG_DIR ...` for the default profile, one line per profile that has the server
   - Claude Code skills: `npx skills remove -g`
 
 #### Scenario: Hint does not appear on stdout

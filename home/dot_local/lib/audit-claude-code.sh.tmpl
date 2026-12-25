@@ -22,7 +22,6 @@ PACKAGES_YAML="{{ .chezmoi.sourceDir }}/.chezmoidata/packages.yaml"
 # Current profile's config dir, respecting $CLAUDE_CONFIG_DIR rather than hardcoding
 # ~/.claude, so these functions report correctly under a non-default profile.
 CLAUDE_HOME="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-SETTINGS="$CLAUDE_HOME/settings.json"
 
 {{- $profiles := includeTemplate "profile-list" . | fromJson }}
 {{- $localMarketplaceName := includeTemplate "local-marketplace-name" . }}
@@ -38,24 +37,18 @@ SETTINGS="$CLAUDE_HOME/settings.json"
 # consumes this array directly instead of re-deriving it from claude_envs itself.
 CLAUDE_PROFILE_DIRS=({{ range $i, $p := $profiles }}{{ if $i }} {{ end }}"{{ $p.dir }}"{{ end }})
 
-# Every settings.json this machine might have: one per declared profile, plus $SETTINGS
-# explicitly in case $CLAUDE_CONFIG_DIR points somewhere outside that declared list — the
-# same "current profile not in the declared set" case list-claude-orphans.sh's own
-# environments section guards against separately. A duplicate between $SETTINGS and a
-# profile-dir entry (the common case) is harmless — both call sites already tolerate it.
-CLAUDE_ALL_SETTINGS=("$SETTINGS")
-for _claude_profile_dir in "${CLAUDE_PROFILE_DIRS[@]}"; do
-    CLAUDE_ALL_SETTINGS+=("$_claude_profile_dir/settings.json")
-done
+# Every config dir this machine might have: one per declared profile, plus $CLAUDE_HOME in
+# case $CLAUDE_CONFIG_DIR points somewhere outside that declared list. Usually a duplicate,
+# which callers tolerate.
+CLAUDE_ALL_DIRS=("$CLAUDE_HOME" "${CLAUDE_PROFILE_DIRS[@]}")
 
 # Single source of truth for the {{ $localMarketplaceName }} marketplace suffix test,
 # referenced identically by claude_orphan_plugins_jsonl and claude_installed_plugins_jsonl.
 CHEZMOI_PERSONAL_SUFFIX="@{{ $localMarketplaceName }}"
 
 # ---------------------------------------------------------------------------
-# Shared tail for the three orphan functions whose installed/declared sides are plain
-# sorted files (plugins, marketplaces, MCP servers — skills builds its JSONL differently,
-# since it also needs per-item skill_tag classification, not just a flat diff): diff them
+# Shared tail for the orphan functions whose installed/declared sides are plain sorted files
+# (plugins, marketplaces — skills and MCP servers also need per-item detail): diff them
 # and emit one JSONL line per orphan.
 # ---------------------------------------------------------------------------
 _claude_emit_orphans_jsonl() {
@@ -389,43 +382,47 @@ claude_skills_wildcard_coverage_note() {
 }
 
 # ---------------------------------------------------------------------------
-# Returns 0 if any file in $CLAUDE_ALL_SETTINGS exists, 1 otherwise. No output.
+# Print a config dir's .claude.json, where `claude mcp add` stores servers. The default
+# profile keeps it in the home directory, not in ~/.claude.
+# ---------------------------------------------------------------------------
+_claude_state_file() {
+    if [[ "$1" == "$HOME/.claude" ]]; then
+        echo "$HOME/.claude.json"
+    else
+        echo "$1/.claude.json"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Returns 0 if any profile has a .claude.json, 1 otherwise. No output.
 # ---------------------------------------------------------------------------
 claude_mcp_settings_present() {
-    local settings_file
-    for settings_file in "${CLAUDE_ALL_SETTINGS[@]}"; do
-        [[ -f "$settings_file" ]] && return 0
+    local dir
+    for dir in "${CLAUDE_ALL_DIRS[@]}"; do
+        [[ -f "$(_claude_state_file "$dir")" ]] && return 0
     done
     return 1
 }
 
 # ---------------------------------------------------------------------------
-# Orphan Claude Code MCP servers: assumes the caller already checked
-# claude_mcp_settings_present. Declared side MUST be a direct .name-extracting
-# yq query — mcp_servers entries are structured maps ({name, scope, command}),
-# not plain strings, so declared_for_agent's generic .key[]? query would
-# return whole map objects here and never string-match an installed server
-# name, making every declared MCP server show as a false orphan.
+# Orphan user-scope Claude Code MCP servers, with a "profiles" array of the config dirs that
+# have each one. Servers scoped to one project aren't machine setup, so they're left out.
+# Assumes the caller already checked claude_mcp_settings_present. The declared side reads
+# .name directly: mcp_servers entries are maps, which declared_for_agent can't compare.
 # ---------------------------------------------------------------------------
 claude_orphan_mcp_servers_jsonl() {
-    local installed_file declared_file
-    installed_file=$(mktemp)
-    declared_file=$(mktemp)
+    local declared dir file
+    declared=$(yq ".packages.darwin.ai.agents.claude_code.mcp_servers[]?.name" "$PACKAGES_YAML" 2>/dev/null)
 
-    local settings_file
-    for settings_file in "${CLAUDE_ALL_SETTINGS[@]}"; do
-        [[ -f "$settings_file" ]] || continue
-        jq -r '.mcpServers // {} | keys[]' "$settings_file" 2>/dev/null >>"$installed_file" || true
-    done
-
-    sort -u "$installed_file" -o "$installed_file"
-
-    yq ".packages.darwin.ai.agents.claude_code.mcp_servers[]?.name" "$PACKAGES_YAML" 2>/dev/null |
-        sort -u >"$declared_file"
-
-    _claude_emit_orphans_jsonl "mcp_server" "$installed_file" "$declared_file"
-
-    rm -f "$installed_file" "$declared_file"
+    for dir in "${CLAUDE_ALL_DIRS[@]}"; do
+        file=$(_claude_state_file "$dir")
+        [[ -f "$file" ]] || continue
+        jq -c --arg dir "$dir" '.mcpServers // {} | keys[] | {name: ., dir: $dir}' "$file" 2>/dev/null || true
+    done | jq -sc --arg declared "$declared" '
+        ($declared | split("\n")) as $known
+        | map(select(.name | IN($known[]) | not))
+        | group_by(.name)[]
+        | {category: "mcp_server", item: .[0].name, skill_tag: null, profiles: (map(.dir) | unique)}'
 }
 
 # ---------------------------------------------------------------------------

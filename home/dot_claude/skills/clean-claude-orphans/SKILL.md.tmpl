@@ -60,7 +60,7 @@ Read-only. Output is JSON Lines under five `##` sections:
   elsewhere) — so this field should already be trustworthy, but if a verdict here still looks
   surprising, confirm by hand the same way before removing anything: `cd <projectPath> && claude
   plugins list --json | jq '.[] | select(.id=="<id>")'`.
-- `## orphans` — `{category, item, skill_tag}`, category one of `mcp_server` / `plugin` /
+- `## orphans` — `{category, item, skill_tag}` (MCP servers also have `profiles`, the config dirs with it), category one of `mcp_server` / `plugin` /
   `marketplace` / `skill`. Already excludes chezmoi-managed skills,
   `@{{ $localMarketplaceName }}` plugins and Claude Code's own `@builtin` plugins. A plugin loaded
   from a skill folder (`<name>@skills-dir`) is listed once, as a skill. `skill_tag: bundled-by:<plugin>` marks a standalone skill
@@ -78,7 +78,7 @@ Work marketplaces last — removing one can orphan the plugins installed from it
 |---|---|
 | Still declared in a project's own `.mcp.json` you use | **DECLARE** in packages.yaml |
 | Duplicates a server a {{ $localMarketplaceName }} plugin already registers (see `## {{ $localMarketplaceName }}-plugins`) | **REMOVE** the manual entry — re-adding is a one-line `enabledPlugins` toggle |
-| Genuinely unused | **REMOVE**: `claude mcp remove <name>` |
+| Genuinely unused | **REMOVE**: `claude mcp remove -s user <name>`, run for each dir in `profiles` |
 
 ### Plugins
 | Check | Verdict |

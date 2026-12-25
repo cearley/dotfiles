@@ -136,40 +136,54 @@ brewfile_declared() {
     local keyword="$1"
     [[ -n "$BREWFILE" && -f "$BREWFILE" ]] || return 0
     grep -oE "^[[:space:]]*${keyword}[[:space:]]+\"[^\"]+\"" "$BREWFILE" 2>/dev/null |
-        sed -E "s/^[[:space:]]*${keyword}[[:space:]]+\"([^\"]+)\"/\1/"
+        sed -E "s/^[[:space:]]*${keyword}[[:space:]]+\"([^\"]+)\"/\1/" || true
 }
 
 # ---------------------------------------------------------------------------
 # Normalisation helpers — strip version/flag suffixes before comparison
 # ---------------------------------------------------------------------------
 
-# Normalize a UV tool spec to just the tool name:
-#   "git+https://github.com/org/repo@latest"  → repo
-#   "-p 3.13 package@latest --prerelease=..."  → package
-#   "package@latest" / "package==1.0"          → package
-normalize_uv_spec() {
-    local spec="$1"
-    # git+ URL: extract repo name (last path segment, strip @ref)
-    if [[ "$spec" =~ ^git\+ ]]; then
-        spec=$(echo "$spec" | sed -E 's|.*/([^/@]+)(@.*)?$|\1|')
-        echo "$spec"; return
-    fi
-    # -p X.Y prefix
-    spec=$(echo "$spec" | sed -E 's/^-p [0-9]+\.[0-9]+[[:space:]]*//')
-    # trailing --flags
-    spec=$(echo "$spec" | sed -E 's/[[:space:]]+--[[:space:]]*.*//')
-    # @version or ==version suffix
-    spec=$(echo "$spec" | sed -E 's/(@|==)[^[:space:]]*//')
-    # trim whitespace, grab first word
-    echo "$spec" | awk '{print $1}'
+# Print the package argument of an install spec: the first word that isn't an option or an
+# option's value. Quotes are shell syntax for the installer, so they're dropped.
+# shortcut: only the value-taking options listed here are known; add any new one packages.yaml uses.
+spec_package() {
+    local -a words
+    local word skip=false
+    read -ra words <<<"${1//[\'\"]/}"
+    for word in "${words[@]}"; do
+        if [[ "$skip" == true ]]; then
+            skip=false
+            continue
+        fi
+        case "$word" in
+            -p | --python | --with | --index | --prerelease) skip=true ;;
+            -*) ;;
+            *)
+                echo "$word"
+                return
+                ;;
+        esac
+    done
 }
 
-# Normalize a Bun package spec: strip @version suffix (handle scoped @org/pkg@ver)
+# Normalize a UV tool spec to just the tool name, as `uv tool list` prints it:
+#   "git+https://github.com/org/repo@latest"  → repo
+#   "--python 3.13 'package[extra]>=1,<2'"     → package
+#   "package@latest" / "package==1.0"          → package
+normalize_uv_spec() {
+    local package
+    package=$(spec_package "$1")
+    if [[ "$package" == git+* ]]; then
+        sed -E 's|.*/([^/@#]+)([@#].*)?$|\1|; s|\.git$||' <<<"$package"
+    else
+        sed -E 's/[][@<>=!~;].*//' <<<"$package" | tr '[:upper:]_' '[:lower:]-'
+    fi
+}
+
+# Normalize a Bun package spec: drop options and an @version suffix. The leading @ of a
+# scoped name (@org/pkg) isn't a version.
 normalize_bun_spec() {
-    local spec="$1"
-    # For scoped packages (@org/pkg@ver): strip the last @version
-    # For normal packages (pkg@ver): strip @version
-    echo "$spec" | sed -E 's/@[^@]+$//'
+    spec_package "$1" | sed -E 's/^(.+)@[^@/]*$/\1/'
 }
 
 # Normalize a Cargo install spec to the crate name:
@@ -345,7 +359,7 @@ audit_uv() {
 
     # Installed: first word of non-indented lines (tool names, not binary aliases)
     local installed declared_raw installed_file declared_file
-    installed=$(uv tool list 2>/dev/null | grep -v '^\s*-' | awk '{print $1}' | sort)
+    installed=$(uv tool list 2>/dev/null | awk '!/^[[:space:]]*-/ {print $1}' | sort)
     installed_file=$(mktemp)
     echo "$installed" >"$installed_file"
 
@@ -418,8 +432,7 @@ audit_cargo() {
     local installed_file declared_file
     installed_file=$(mktemp)
     cargo install --list 2>/dev/null |
-        grep ':$' |
-        awk '{print $1}' |
+        awk '/:$/ {print $1}' |
         sort >"$installed_file"
 
     local declared_raw
@@ -535,13 +548,19 @@ audit_claude_skills() {
 
 audit_claude_mcp_servers() {
     if ! claude_mcp_settings_present; then
-        print_message "skip" "No Claude environment settings.json files found — skipping MCP audit"
+        print_message "skip" "No Claude environment .claude.json files found — skipping MCP audit"
         return
     fi
     print_message "info" "=== Claude Code MCP Servers ==="
     local orphans
-    orphans=$(claude_orphan_mcp_servers_jsonl | claude_orphan_items)
-    report_orphan_list_body "$orphans" "claude mcp remove" "per_line"
+    orphans=$(claude_orphan_mcp_servers_jsonl)
+    report_orphan_list_body "$(claude_orphan_items <<<"$orphans")"
+    # Each profile has its own servers, so the hint names the profile. The default profile is
+    # the one used when CLAUDE_CONFIG_DIR is unset.
+    print_uninstall_hint "env" "per_line" "$(jq -r --arg default "$HOME/.claude" '
+        .item as $name | .profiles[]
+        | (if . == $default then "-u CLAUDE_CONFIG_DIR" else "CLAUDE_CONFIG_DIR=" + . end)
+            + " claude mcp remove -s user " + $name' <<<"$orphans")"
 }
 
 audit_claude() {

@@ -7,7 +7,7 @@ version: 2
 scanner_version: "2.14.0"
 rules: []
 fingerprints:
-  - hash: sha256:9859fa5d754e956e3c0366d08e67f44e0491633414dde24a7ed1b42e66a26b04
+  - hash: sha256:faba340d35186962d3743e37febc5a196cbd9277ef64973e1f75b8914a34db92
     rule_id: RP1
     file: SKILL.md
     reason: >-
@@ -15,7 +15,7 @@ fingerprints:
       `npx skills add`; these never appear in ## orphans") -- not an actual unpinned 
       npx invocation anywhere in this skill.
 
-  - hash: sha256:a5bc225c70e2e97bf2985c46992b4f190d17912a8e124f10494d7f49b8003744
+  - hash: sha256:533463be2291ca1d5d4f652a7e7e99d270cdbd4d13182dd709185dd25dc4e285
     rule_id: TM1
     file: SKILL.md
     reason: >-
@@ -23,21 +23,21 @@ fingerprints:
       `rm -rf ~/.claude/skills/<name>`") -- documentation for a manual step, not a 
       command this skill executes.
 
-  - hash: sha256:f7ced812337162e8d6bf1dead89a9ecbc74c3da69598ab0c8f61561443aeaae6
+  - hash: sha256:7c2e7925f650b094919e48e907cff8e8986633c29641b6be977474c78cc54491
     rule_id: TM1
     file: SKILL.md
     reason: >-
       Same table-cell documentation as the other two rm -rf matches at this line; a 
       partial match of the same cell's text, not separate executable code.
 
-  - hash: sha256:461dfaa832da9bd167d93d1687427762e3eed1640a26a870c0629c3183a30bff
+  - hash: sha256:f5f41e23c277ec69bf25052b7fa01838a9059301f6112681f246561512074bdc
     rule_id: TM1
     file: SKILL.md
     reason: >-
       Same table-cell documentation as the other two rm -rf matches at this line; a 
       partial match of the same cell's text, not separate executable code.
 
-  - hash: sha256:637fe5a1ceb214dc51db7b6c5338c22b78073625170b083cff93a08aea923bc2
+  - hash: sha256:0cc77803fc2e61129a86ec0b9285de36fa6433715ba6f883f7403001d7a2ef5f
     rule_id: AS3
     file: SKILL.md
     reason: >-

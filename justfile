@@ -3,7 +3,7 @@
 
 # Isolated suites run by `just test` (D9). Each was audited: it works in a scratch dir, and
 # either runs a repo script directly or runs a rendered one with stub commands and scratch paths.
-test_suites := "tests/test-basic-memory-write-guard.sh tests/test-claude-managed-skills.sh tests/test-setup-scripts.sh tests/test-skillspector-utils.sh"
+test_suites := "tests/test-audit-packages.sh tests/test-basic-memory-write-guard.sh tests/test-claude-managed-skills.sh tests/test-setup-scripts.sh tests/test-skillspector-utils.sh"
 bashunit_suites := "tests/setup_memory_workflow_*_test.sh"
 python_test_suites := "tests/test_memory_workflow.py tests/test_memory_workflow_hook_messages.py tests/test_mas_installation.py"
 pytest_suites := "tests/test_skillspector_utils.py"
