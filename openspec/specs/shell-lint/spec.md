@@ -92,7 +92,7 @@ All shellcheck runs, local and CI, SHALL take their settings from the repo-root 
 - **THEN** a rule disabled in `.shellcheckrc` is not reported in CI
 
 ### Requirement: Format check
-The format layer SHALL run `shfmt -d` with settings from the repo-root `.editorconfig` (4-space indent, indented `case` items), resolved against the source path. Any difference SHALL fail the file. The linter SHALL NOT rewrite any file.
+The format layer SHALL run `shfmt -d`, at a version pinned in the repo (via `uvx`) and shared with `just fmt`, with settings from the repo-root `.editorconfig` (4-space indent, indented `case` items), resolved against the source path. Any difference SHALL fail the file. The linter SHALL NOT rewrite any file.
 
 #### Scenario: Template blank-line artifact is reported
 - **WHEN** a template renders with a doubled blank line left by a `{{ end }}` tag

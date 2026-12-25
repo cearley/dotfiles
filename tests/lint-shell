@@ -15,7 +15,8 @@
 #
 # Layers: [syntax] sh -n / bash -n, [lint] shellcheck (.shellcheckrc),
 # [format] shfmt -d (.editorconfig), [complexity] shellmetrics (CCN > 10).
-# A syntax failure skips the other three.
+# A syntax failure skips the other three. shfmt runs via pinned-version `uvx`, as in
+# tests/lint-python; keep the version in step with `fmt` in the justfile.
 # Run from the repo root. Exit 0 only when no checked file failed.
 
 set -uo pipefail
@@ -23,6 +24,12 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/lint-shell-XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
+
+SHFMT="shfmt-py==4.3.0" # ships shfmt 3.15.0
+command -v uvx >/dev/null 2>&1 || {
+    echo "uvx is not on PATH; install uv (https://docs.astral.sh/uv/)." >&2
+    exit 2
+}
 
 # Files to check: *.sh and *.sh.tmpl, or other *.tmpl with a sh/bash shebang.
 is_shell() { # <path>
@@ -65,7 +72,7 @@ lint_file() { # <source path>; returns 1 on failure
         echo "FAIL $src"
         label lint <<<"${out//$file/$src}"
     }
-    out="$(shfmt -d --filename "$name" <"$file" 2>&1)" || {
+    out="$(uvx --from "$SHFMT" shfmt -d --filename "$name" <"$file" 2>&1)" || {
         [[ $rc -eq 0 ]] && echo "FAIL $src"
         rc=1
         label format <<<"$out"

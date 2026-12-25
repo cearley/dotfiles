@@ -88,9 +88,9 @@ lint-ts-all:
 lint:
     @rc=0; just lint-sh || rc=1; just lint-py || rc=1; just lint-ts-all || rc=1; exit $rc
 
-# Rewrite plain home/**/*.sh with shfmt (never *.tmpl)
+# Rewrite plain home/**/*.sh with shfmt (never *.tmpl); same version as tests/lint-shell (shfmt-py 4.3.0 ships shfmt 3.15.0)
 fmt:
-    find home -name '*.sh' -not -path 'home/.chezmoitemplates/*' -print0 | xargs -0 shfmt -w
+    find home -name '*.sh' -not -path 'home/.chezmoitemplates/*' -print0 | xargs -0 uvx --from shfmt-py==4.3.0 shfmt -w
 
 # Run every isolated suite; fails if any fails. --no-project keeps uv from creating .venv/uv.lock.
 test:
