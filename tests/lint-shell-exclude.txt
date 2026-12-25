@@ -31,7 +31,6 @@ home/.chezmoiscripts/run_onchange_before_darwin-28-brew-bundle-install.sh.tmpl
 home/dot_aws/modify_private_credentials.tmpl
 home/dot_claude/skills/bulk-update-memory-workflow/scripts/executable_sweep.sh
 home/dot_claude/skills/clean-claude-orphans/scripts/executable_list-claude-orphans.sh.tmpl
-home/dot_claude/skills/which-skill/scripts/executable_list-skills.sh
 home/dot_local/bin/executable_apply-claude-pattern.tmpl
 home/dot_local/bin/executable_audit-packages.tmpl
 home/dot_local/bin/executable_check-claude-overrides.tmpl
