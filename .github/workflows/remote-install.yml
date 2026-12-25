@@ -1,6 +1,6 @@
 name: Remote install
 
-# Split out of ci.yml: this is the only job on a macOS runner, and when
+# Split out of ci.yml: this job needs a macOS runner, and when
 # GitHub has no macOS arm64 capacity the job is never picked up and is
 # cancelled after ~15 minutes ("The job was not acquired by Runner of type
 # hosted"). Running it only when the bootstrap path changes, plus weekly
@@ -15,6 +15,7 @@ on:
       - home/.chezmoiexternal.toml.tmpl
       - home/.chezmoiignore.tmpl
       - home/.chezmoiscripts/**
+      - tests/fixtures/ci-chezmoi.toml
       - .github/workflows/remote-install.yml
   schedule:
     - cron: "17 9 * * 1"   # Mondays 09:17 UTC
@@ -38,32 +39,7 @@ jobs:
           # (see `grep -n promptStringOnce home/.chezmoi.toml.tmpl`) -- a
           # missing key makes chezmoi try to open a TTY and hang/fail here.
           mkdir -p "$HOME/.config/chezmoi"
-          cat > "$HOME/.config/chezmoi/chezmoi.toml" << 'EOF'
-          [data]
-              fullname = "CI Test"
-              gh_username = "cearley"
-              reverse_dns = "io.github.cearley"
-              gh_commit_email = "ci@example.com"
-              gh_commit_email_primary_work = "ci-work@example.com"
-              microsoft_email = ""
-              gh_packages_owner = ""
-              gh_npm_registry = ""
-              gh_nuget_source = ""
-              gh_maven_repository = ""
-              gh_pip_index = ""
-              aws_secrets_manager_profile = "default"
-              aws_secrets_manager_region = "us-east-1"
-              keepassxc_db = "~/.local/share/chezmoi/keepassxc.kdbx"
-              azure_devops_org = ""
-              azure_devops_org_personal = ""
-              # Empty: "core" packages always install regardless of tags, so this
-              # gives minimal, headless-safe CI coverage. Any optional tag (work,
-              # dev, ai, personal, datascience, mobile) may pull in a run_once_/
-              # run_onchange_ script that opens a GUI installer and waits
-              # indefinitely for a human (e.g. darwin-80-setup-microsoft-defender,
-              # gated on "work") -- those can never complete on a headless runner.
-              tags = []
-          EOF
+          cp tests/fixtures/ci-chezmoi.toml "$HOME/.config/chezmoi/chezmoi.toml"
 
           # Run the script with timeout to prevent hanging (using gtimeout from coreutils)
           brew install coreutils

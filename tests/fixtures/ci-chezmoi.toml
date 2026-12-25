@@ -1,0 +1,24 @@
+[data]
+    fullname = "CI Test"
+    gh_username = "cearley"
+    reverse_dns = "io.github.cearley"
+    gh_commit_email = "ci@example.com"
+    gh_commit_email_primary_work = "ci-work@example.com"
+    microsoft_email = ""
+    gh_packages_owner = ""
+    gh_npm_registry = ""
+    gh_nuget_source = ""
+    gh_maven_repository = ""
+    gh_pip_index = ""
+    aws_secrets_manager_profile = "default"
+    aws_secrets_manager_region = "us-east-1"
+    keepassxc_db = "~/.local/share/chezmoi/keepassxc.kdbx"
+    azure_devops_org = ""
+    azure_devops_org_personal = ""
+    # Empty: "core" packages always install regardless of tags, so this
+    # gives minimal, headless-safe CI coverage. Any optional tag (work,
+    # dev, ai, personal, datascience, mobile) may pull in a run_once_/
+    # run_onchange_ script that opens a GUI installer and waits
+    # indefinitely for a human (e.g. darwin-80-setup-microsoft-defender,
+    # gated on "work") -- those can never complete on a headless runner.
+    tags = []

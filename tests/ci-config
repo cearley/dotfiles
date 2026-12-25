@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Write a chezmoi config for a CI runner, so tests/run-template can render this checkout.
+# Leaves out the [hooks] section: its bootstrap script installs Homebrew and KeePassXC.
+# Overwrites ~/.config/chezmoi/chezmoi.toml, so it refuses to run outside CI.
+#
+# Usage: CI=true tests/ci-config '["ai", "dev"]'
+
+set -euo pipefail
+
+[[ "${CI:-}" == true ]] || { echo "Refusing to overwrite the chezmoi config outside CI" >&2; exit 1; }
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+config="$HOME/.config/chezmoi/chezmoi.toml"
+mkdir -p "$(dirname "$config")" "$HOME/.local/share"
+# run-template reads the source from chezmoi's default location.
+[[ -e "$HOME/.local/share/chezmoi" ]] || ln -s "$ROOT" "$HOME/.local/share/chezmoi"
+cp "$ROOT/tests/fixtures/ci-chezmoi.toml" "$config"
+rendered=$(chezmoi execute-template --init <"$ROOT/home/.chezmoi.toml.tmpl")
+# Tags are set here because --init ignores the ones in the config file.
+sed -e '/^\[hooks\./,/^command/d' -e "s/^tags = .*/tags = $1/" <<<"$rendered" >"$config"

@@ -81,6 +81,7 @@ fi
             env.update(HOME=str(scratch), CAPTURE=str(capture),
                        INSTALL_EXIT="1" if failure else "0")
             env.pop("HOMEBREW_BUNDLE_MAS_SKIP", None)
+            env.pop("CI", None)  # the installer skips App Store apps in CI
             # The machine Brewfile installer requires a terminal and confirmation.
             master, slave = pty.openpty()
             try:

@@ -1,19 +1,19 @@
 # Manual check entry points for shell linting (openspec: shell-template-lint).
 # Tool settings live in .shellcheckrc and .editorconfig, not here.
 
-# Isolated suites run by `just test` (D9). Each was audited: it uses a mktemp
-# scratch dir, runs a repo script directly (not mock-rendered), and sets HOME to
-# the scratch dir.
-test_suites := "tests/test-basic-memory-write-guard.sh"
-python_test_suites := "tests/test_memory_workflow.py tests/test_memory_workflow_hook_messages.py"
+# Isolated suites run by `just test` (D9). Each was audited: it works in a scratch dir, and
+# either runs a repo script directly or runs a rendered one with stub commands and scratch paths.
+test_suites := "tests/test-basic-memory-write-guard.sh tests/test-setup-scripts.sh tests/test-skillspector-utils.sh"
+bashunit_suites := "tests/setup_memory_workflow_*_test.sh"
+python_test_suites := "tests/test_memory_workflow.py tests/test_memory_workflow_hook_messages.py tests/test_mas_installation.py"
+pytest_suites := "tests/test_skillspector_utils.py"
 ts_plugin := "home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard"
 ts_plugins := "home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard"
 
 # Excluded from `test` (not confirmed isolated):
 #   tests/test-claude-settings-ledger.sh      executes mock-rendered scripts (run-template
 #                                             output) and does not sandbox HOME/PATH
-#   other tests/test_*.py                     Python tests; runner not yet confirmed
-#                                             isolated, so they stay out of `check`
+#   tests/test-bm1-contract.py                opt-in: needs an installed Basic Memory
 
 # List available recipes
 default:
@@ -92,11 +92,14 @@ lint:
 fmt:
     find home -name '*.sh' -not -path 'home/.chezmoitemplates/*' -print0 | xargs -0 shfmt -w
 
-# Run the isolated tests/test-*.sh suites
+# Run every isolated suite; fails if any fails. --no-project keeps uv from creating .venv/uv.lock.
 test:
-    @set -e
-    @for t in {{ test_suites }}; do echo "== $t"; bash $t; done
-    @for t in {{ python_test_suites }}; do echo "== $t"; python3 $t; done
+    @rc=0; \
+    for t in {{ test_suites }}; do echo "== $t"; bash $t || rc=1; done; \
+    for t in {{ bashunit_suites }}; do echo "== $t"; bashunit $t || rc=1; done; \
+    for t in {{ python_test_suites }}; do echo "== $t"; python3 $t || rc=1; done; \
+    for t in {{ pytest_suites }}; do echo "== $t"; uv run --no-project --with pytest python -m pytest -q $t || rc=1; done; \
+    exit $rc
 
 # lint + test (runs both; fails if either fails)
 check:

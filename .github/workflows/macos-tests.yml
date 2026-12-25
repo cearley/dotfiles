@@ -1,0 +1,38 @@
+name: macOS tests
+
+# macOS: the setup scripts render to nothing on Linux. Kept out of ci.yml for
+# the reason given in remote-install.yml: a full macOS queue cancels the job.
+on:
+  push:
+    branches: [main]
+    paths:
+      - home/**
+      - tests/**
+      - justfile
+      - .github/workflows/macos-tests.yml
+  workflow_dispatch:
+
+jobs:
+
+  tests:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@main
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install test tools
+        run: |
+          brew install bash chezmoi fd jq just shellcheck shfmt uv yq
+          bun install -g bashunit@0.54.0
+
+      - name: Tests and shell lint with every tag
+        run: |
+          tests/ci-config '["ai", "datascience", "dev", "mobile", "personal", "school", "work"]'
+          just test
+          just lint-sh
+
+      - name: Shell lint with no tags
+        run: |
+          tests/ci-config '[]'
+          just lint-sh
