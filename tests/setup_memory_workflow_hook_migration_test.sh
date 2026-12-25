@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fixture command strings below are literal hook data, never evaluated here.
 # shellcheck disable=SC2016
-# bashunit coverage for lib-pieces.sh's hook_owned_commands()/hook_piece_apply(),
+# bashunit coverage for lib-hooks.sh's hook_owned_commands()/hook_piece_apply(),
 # guarding the migration that collapses the old two-part SessionStart hook
 # command into the new single-script one (fix-save-session-redundancy).
 #
@@ -19,11 +19,11 @@ SCRIPTS_DIR="$REPO_ROOT/home/dot_claude/skills/setup-memory-workflow/scripts"
 
 function set_up_before_script() {
     # hook_piece_apply only calls print_message on failure paths this suite
-    # never exercises, but it must exist in scope for lib-pieces.sh to source.
+    # never exercises, but it must exist in scope for lib-hooks.sh to source.
     # shellcheck disable=SC2329
     print_message() { :; }
-    # shellcheck source=home/dot_claude/skills/setup-memory-workflow/scripts/lib-pieces.sh
-    source "$SCRIPTS_DIR/lib-pieces.sh"
+    # shellcheck source=home/dot_claude/skills/setup-memory-workflow/scripts/lib-hooks.sh
+    source "$SCRIPTS_DIR/lib-hooks.sh"
 }
 
 HOOK_BASE='${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/setup-memory-workflow/scripts/'

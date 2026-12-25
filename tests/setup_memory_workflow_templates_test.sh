@@ -38,29 +38,9 @@ function test_template_documents_bm_read_pagination_arguments() {
     assert_same "1" "$found"
 }
 
-function test_save_session_template_documents_open_item_note_type() {
+function test_save_session_template_documents_task_note_type() {
     local found=0
-    grep -q 'type: open-item' "$TEMPLATE" && found=1
-    assert_same "1" "$found"
-}
-
-function test_save_session_template_documents_open_pointer_line_format() {
-    local found=0
-    grep -q '\[\[Open: ' "$TEMPLATE" && found=1
-    assert_same "1" "$found"
-}
-
-function test_save_session_template_is_forward_only_for_open_items() {
-    local found=0
-    grep -qi 'forward-only' "$TEMPLATE" && found=1
-    assert_same "1" "$found"
-}
-
-function test_save_session_template_still_preserves_open_baseline() {
-    # Guards against this task accidentally dropping the existing v-anything
-    # rule that resolved items are the only thing ever removed from Open.
-    local found=0
-    grep -q 'Preserve the existing Open' "$TEMPLATE" && found=1
+    grep -q '^type: task$' "$TEMPLATE" && found=1
     assert_same "1" "$found"
 }
 
@@ -70,9 +50,9 @@ function test_save_session_template_documents_touch_tracking() {
     assert_same "1" "$found"
 }
 
-function test_save_session_template_documents_resolving_pointer_items() {
+function test_save_session_template_documents_resolving_tasks() {
     local found=0
-    grep -qi 'resolving a pointer-ized item' "$TEMPLATE" && found=1
+    grep -q 'Resolving a task' "$TEMPLATE" && found=1
     assert_same "1" "$found"
 }
 
@@ -88,39 +68,19 @@ function test_maintenance_template_calls_open_staleness() {
     assert_same "1" "$found"
 }
 
-function test_maintenance_template_documents_stale_index_title() {
-    local found=0
-    grep -q 'Stale Open Items Index' "$TEMPLATE_MAINT" && found=1
-    assert_same "1" "$found"
-}
-
 function test_maintenance_template_runs_schema_validate() {
     local found=0
     grep -q 'bm_schema' "$TEMPLATE_MAINT" && found=1
     assert_same "1" "$found"
 }
 
-function test_maintenance_template_sets_status_stale_on_rollup() {
+function test_maintenance_template_sets_reported_tasks_stale() {
     # Without this, check-drift.sh open-staleness would re-report the same
-    # already-indexed item on every later maintenance run (stale_open_items()
+    # already-reported task on every later maintenance run (stale_open_items()
     # only skips items whose own status is "stale"). Matches the specific
     # transition instruction, not just "status" and "stale" appearing
     # anywhere in the file.
     local found=0
-    grep -qF 'status` from `open` to `stale`' "$TEMPLATE_MAINT" && found=1
-    assert_same "1" "$found"
-}
-
-function test_maintenance_template_documents_on_request_conversion() {
-    local found=0
-    grep -qi 'on-request' "$TEMPLATE_MAINT" && found=1
-    assert_same "1" "$found"
-}
-
-function test_maintenance_template_conversion_is_not_bulk() {
-    # Guards against this step regressing into an automatic sweep of every
-    # legacy Open item.
-    local found=0
-    grep -qi 'never a bulk' "$TEMPLATE_MAINT" && found=1
+    grep -qF 'status` from `active` to `stale`' "$TEMPLATE_MAINT" && found=1
     assert_same "1" "$found"
 }
