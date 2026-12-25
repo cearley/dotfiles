@@ -92,6 +92,7 @@ The audit SHALL produce orphan reports for each of the following package manager
 - **WHEN** the `claude` command is available
 - **AND** the `ai` tag is active
 - **THEN** the audit SHALL list installed Claude plugins not declared under any active tag's `plugins` list
+- **AND** SHALL NOT list `@builtin` plugins, which ship with Claude Code, or `@skills-dir` plugins, which the skills section covers
 
 #### Scenario: Claude Code marketplaces section
 - **WHEN** the `claude` command is available
@@ -118,6 +119,11 @@ The audit SHALL produce orphan reports for each of the following package manager
 - **WHEN** an installed skill cannot be matched by any deterministic mapping
 - **AND** the skill's name does not start with any collection wildcard's org-derived prefix
 - **THEN** the audit SHALL report that skill as an orphan
+
+#### Scenario: Claude Code skills section — chezmoi-managed skills
+- **WHEN** `chezmoi managed` lists a skill under `.claude/skills/`, from `dot_claude/skills/` or from an external
+- **THEN** the audit SHALL NOT report that skill as an orphan
+- **AND** if `chezmoi managed` fails or lists no skills, the audit SHALL skip the skills section rather than report orphans
 
 #### Scenario: Claude Code skills section — no orphans
 - **WHEN** all installed skills are accounted for (by direct match or wildcard)
@@ -237,7 +243,7 @@ After listing orphans in any manager section, the audit SHALL print a suggested 
   - Claude Code plugins: `claude plugins uninstall`
   - Claude Code plugin marketplaces: `claude plugins marketplace remove`
   - Claude Code MCP servers: `claude mcp remove`
-  - Claude Code skills: `claude skills remove`
+  - Claude Code skills: `npx skills remove -g`
 
 #### Scenario: Hint does not appear on stdout
 - **WHEN** the user pipes `audit-packages` stdout to another command (e.g., `audit-packages | grep foo`)

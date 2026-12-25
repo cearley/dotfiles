@@ -67,7 +67,9 @@ claude_chezmoi_personal_plugins_jsonl
 # ---------------------------------------------------------------------------
 echo ""
 echo "## chezmoi-managed-skills"
-claude_chezmoi_managed_skill_names | jq -Rnc '[inputs] | .[] | {name: .}'
+# On failure the library warns on stderr, and the skill orphans below are skipped.
+managed_skills=$(claude_chezmoi_managed_skill_names) || true
+[[ -z "$managed_skills" ]] || jq -Rc '{name: .}' <<<"$managed_skills"
 
 # ---------------------------------------------------------------------------
 # Every currently installed plugin's scope, owning project (for project/local scope),
@@ -121,4 +123,4 @@ echo "## orphans"
 if claude_mcp_settings_present; then claude_orphan_mcp_servers_jsonl; fi
 claude_orphan_plugins_jsonl
 claude_orphan_marketplaces_jsonl
-if claude_skills_dir_present; then claude_orphan_skills_jsonl; fi
+if [[ -n "$managed_skills" ]] && claude_skills_dir_present; then claude_orphan_skills_jsonl; fi

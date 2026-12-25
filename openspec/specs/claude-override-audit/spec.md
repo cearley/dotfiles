@@ -34,13 +34,13 @@ unexplained `skillOverrides`/`enabledPlugins` entries.
 
 ### Requirement: Source-Directory Portability
 
-Every chezmoi-source-tree path the tool reads or writes (`packages.yaml`, `dot_claude/skills/`, each profile's `dot_claude*/.claude-settings.json`) SHALL be resolved via `{{ .chezmoi.sourceDir }}` at chezmoi-apply render time, and the source template SHALL NOT contain a hardcoded absolute path to the chezmoi source directory anywhere in its body.
+Every chezmoi-source-tree path the tool reads or writes (`packages.yaml`, each profile's `dot_claude*/.claude-settings.json`) SHALL be resolved via `{{ .chezmoi.sourceDir }}` at chezmoi-apply render time, and the source template SHALL NOT contain a hardcoded absolute path to the chezmoi source directory anywhere in its body.
 
 #### Scenario: Rendered output works regardless of checkout location
 - **WHEN** the chezmoi source repository is checked out at a different absolute path than
   the machine's default, and `chezmoi apply` is run
 - **THEN** the rendered `check-claude-overrides` SHALL still correctly locate
-  `packages.yaml`, `dot_claude/skills/`, and every profile's managed-settings file
+  `packages.yaml` and every profile's managed-settings file
 
 #### Scenario: Only the rendered output names an absolute path
 - **WHEN** the change's source files are inspected for a hardcoded chezmoi source path
@@ -74,15 +74,20 @@ drift detection results.
 ### Requirement: Skill Override Drift Detection
 
 The script SHALL flag any `skillOverrides.<skill>: "off"` entry in a profile's live
-`settings.json` where `<skill>` is a native skill (listed under `home/dot_claude/skills/`)
-and the profile's baseline does not set that same key to `"off"`.
+`settings.json` where `<skill>` is a managed skill (one `chezmoi managed` lists under
+`.claude/skills/`, from `home/dot_claude/skills/` or from an external) and the profile's baseline does not set that same key to `"off"`.
 
-#### Scenario: Unexplained native skill override flagged
+#### Scenario: Unexplained managed skill override flagged
 - **WHEN** a profile's live `settings.json` has `skillOverrides.<skill>: "off"` for a
-  native skill
+  managed skill
 - **AND** that profile's rendered baseline has no matching `skillOverrides.<skill>: "off"`
   entry
 - **THEN** the script SHALL report that entry as drift
+
+#### Scenario: Managed skills can't be determined
+- **WHEN** `chezmoi managed` fails or lists no skills
+- **THEN** the script SHALL skip the skill check with a warning on stderr
+- **AND** with `--session-start` it SHALL exit 0 silently and leave the recorded drift state unchanged
 
 #### Scenario: Baseline-explained override not flagged
 - **WHEN** a profile's live `settings.json` has `skillOverrides.<skill>: "off"`
@@ -92,7 +97,8 @@ and the profile's baseline does not set that same key to `"off"`.
 ### Requirement: Plugin Enablement Drift Detection
 
 The script SHALL flag any `enabledPlugins.<id>: false` entry in a profile's live
-`settings.json` where `<id>` appears in `packages.yaml`'s `claude_code.plugins` list and
+`settings.json` where `<id>` appears in `packages.yaml`'s `claude_code.plugins` list, or is
+`<managed skill>@skills-dir` (a managed skill folder that loads as a plugin), and
 the profile's baseline does not set that same key to `false`.
 
 #### Scenario: Unexplained plugin disable flagged

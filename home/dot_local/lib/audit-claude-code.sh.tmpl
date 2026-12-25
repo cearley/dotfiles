@@ -10,15 +10,14 @@
 #   - home/dot_local/bin/executable_audit-packages.tmpl
 #   - home/dot_claude/skills/clean-claude-orphans/scripts/executable_list-claude-orphans.sh.tmpl
 # Both just `source "$HOME/.local/lib/audit-claude-code.sh"` with no setup beforehand — this
-# file computes its own PACKAGES_YAML/CHEZMOI_MANAGED_SKILLS_DIR at render time below, rather
-# than requiring each caller to pass them in as plain shell variables.
+# file computes its own PACKAGES_YAML at render time below, rather than requiring each caller
+# to pass it in as a plain shell variable.
 #
 # Deliberately does NOT source scripts/shared-utils.sh: that library is print_message /
 # command_exists human-facing output, and this file is JSONL-only, no human-facing output at
 # all. Preconditions (is `claude` on PATH, etc.) are the caller's job, not this file's.
 
 PACKAGES_YAML="{{ .chezmoi.sourceDir }}/.chezmoidata/packages.yaml"
-CHEZMOI_MANAGED_SKILLS_DIR="{{ .chezmoi.sourceDir }}/dot_claude/skills"
 
 # Current profile's config dir, respecting $CLAUDE_CONFIG_DIR rather than hardcoding
 # ~/.claude, so these functions report correctly under a non-default profile.
@@ -30,7 +29,7 @@ SETTINGS="$CLAUDE_HOME/settings.json"
 # Declared profiles only (this machine's claude_envs config) — not a `.claude*` glob. A
 # glob was the original audit-packages.tmpl's choice specifically to avoid a chezmoi-data
 # dependency ("without needing chezmoi data", per its own old comment); this library
-# already pays that cost for PACKAGES_YAML/CHEZMOI_MANAGED_SKILLS_DIR above, so there's no
+# already pays that cost for PACKAGES_YAML above, so there's no
 # reason left to prefer a glob that could also misreport a non-profile dir sharing the
 # prefix (.claude-code-session, .claude-monitor, .claude-worktrees, ...) as an environment,
 # the same false-positive this repo already fixed once elsewhere.
@@ -76,21 +75,7 @@ declared_for_agent() {
     yq ".packages.darwin.ai.agents.${agent}.${key}[]?" "$PACKAGES_YAML" 2>/dev/null | sort -u
 }
 
-# ---------------------------------------------------------------------------
-# List basenames of every directory under $CHEZMOI_MANAGED_SKILLS_DIR, one per line.
-# Emits nothing (not an error) if the directory doesn't exist.
-# ---------------------------------------------------------------------------
-claude_chezmoi_managed_skill_names() {
-    [[ -d "$CHEZMOI_MANAGED_SKILLS_DIR" ]] || return 0
-
-    local dir name
-    for dir in "$CHEZMOI_MANAGED_SKILLS_DIR"/*/; do
-        [[ -e "$dir" ]] || continue
-        name=$(basename "$dir")
-        echo "$name"
-    done
-}
-
+{{ includeTemplate "managed-skill-names" . }}
 # ---------------------------------------------------------------------------
 # Emit one compact JSON line per plugin declared in this repo's own
 # {{ $localMarketplaceName }} marketplace: {"name":"<plugin-name>","skills":[...]}.
@@ -160,7 +145,9 @@ _claude_marketplaces_installed_text() {
 # id ending in the literal @{{ $localMarketplaceName }} suffix (a direct id-suffix test, via the
 # same jq endswith() check claude_installed_plugins_jsonl uses — NOT a lookup
 # against claude_chezmoi_personal_plugins_jsonl's marketplace names; those are
-# two different checks).
+# two different checks). Two kinds of installed id are never plugin orphans: @builtin ships
+# with Claude Code, and @skills-dir is a folder in skills/, which claude_orphan_skills_jsonl
+# already checks.
 # ---------------------------------------------------------------------------
 claude_orphan_plugins_jsonl() {
     local installed_file declared_file
@@ -171,7 +158,8 @@ claude_orphan_plugins_jsonl() {
 
     {
         declared_for_agent "claude_code" "plugins"
-        jq -Rr --arg suffix "$CHEZMOI_PERSONAL_SUFFIX" 'select(endswith($suffix))' "$installed_file" 2>/dev/null || true
+        jq -Rr --arg suffix "$CHEZMOI_PERSONAL_SUFFIX" \
+            'select(endswith($suffix, "@builtin", "@skills-dir"))' "$installed_file" 2>/dev/null || true
     } | sort -u >"$declared_file"
 
     _claude_emit_orphans_jsonl "plugin" "$installed_file" "$declared_file"
@@ -334,7 +322,7 @@ claude_orphan_skills_jsonl() {
     local wildcards="$__wildcards"
 
     local managed_skills
-    managed_skills=$(claude_chezmoi_managed_skill_names)
+    managed_skills=$(claude_chezmoi_managed_skill_names) || return 1
 
     local orphans=""
 
@@ -378,7 +366,7 @@ claude_skills_wildcard_coverage_note() {
     local wildcards="$__wildcards"
 
     local managed_skills
-    managed_skills=$(claude_chezmoi_managed_skill_names)
+    managed_skills=$(claude_chezmoi_managed_skill_names) || return 1
 
     local wildcard_covered=false
 

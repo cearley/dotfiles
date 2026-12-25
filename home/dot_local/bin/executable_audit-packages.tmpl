@@ -521,12 +521,16 @@ audit_claude_skills() {
         print_message "skip" "No user-scope skills directory found at ${HOME}/.claude/skills"
         return
     fi
+    if ! claude_chezmoi_managed_skill_names >/dev/null; then
+        print_message "skip" "Can't tell which skills chezmoi manages — skipping skills audit"
+        return
+    fi
     local note
     note=$(claude_skills_wildcard_coverage_note)
     [[ -n "$note" ]] && print_message "info" "$note"
     local orphans
     orphans=$(claude_orphan_skills_jsonl | claude_orphan_items)
-    report_orphan_list_body "$orphans" "claude skills remove" "per_line"
+    report_orphan_list_body "$orphans" "npx skills remove -g" "per_line"
 }
 
 audit_claude_mcp_servers() {

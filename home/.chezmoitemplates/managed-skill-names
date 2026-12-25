@@ -1,0 +1,20 @@
+{{- /* Bash function printing the name of every Claude Code skill chezmoi deploys to
+     ~/.claude/skills, one per line: folders in dot_claude/skills and externals alike.
+
+     Fails, with a warning on stderr, when chezmoi can't answer. Callers must then skip their
+     check: an empty list would make every managed skill look unmanaged.
+
+     Params: none (pass the chezmoi context)
+     Example: {{ includeTemplate "managed-skill-names" . }}
+*/ -}}
+claude_chezmoi_managed_skill_names() {
+    local managed names
+    # "never" uses cached externals, so this doesn't re-download them when they expire.
+    managed=$(chezmoi managed --refresh-externals=never --path-style=relative 2>/dev/null) || managed=""
+    names=$(sed -n 's#^\.claude/skills/\([^/]*\).*#\1#p' <<<"$managed" | sort -u)
+    if [[ -z "$names" ]]; then
+        echo "warning: 'chezmoi managed' listed no skills; can't tell which are managed" >&2
+        return 1
+    fi
+    printf '%s\n' "$names"
+}

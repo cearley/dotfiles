@@ -49,8 +49,9 @@ Read-only. Output is JSON Lines under five `##` sections:
 - `## environments` — `{path, current}` per declared Claude Code environment on this machine.
 - `## {{ $localMarketplaceName }}-plugins` — this repo's own marketplace catalog, `{name, skills}`;
   used to spot skill/MCP-server orphans that duplicate a bundle instead.
-- `## chezmoi-managed-skills` — `{name}` for skills deployed by `chezmoi apply` rather than
-  `npx skills add`; these never appear in `## orphans`.
+- `## chezmoi-managed-skills` — `{name}` for skills deployed by `chezmoi apply` (externals included)
+  rather than `npx skills add`; these never appear in `## orphans`. If it's empty with a warning,
+  skills weren't checked at all: fix `chezmoi managed` first.
 - `## installed-plugins` — `{id, scope, projectPath, chezmoi_personal, enabled}` for every
   installed plugin. `chezmoi_personal` (id ends `@{{ $localMarketplaceName }}`) is never a DECLARE
   candidate. Needed before uninstalling anything — see Step 3. The library re-derives a
@@ -60,8 +61,9 @@ Read-only. Output is JSON Lines under five `##` sections:
   surprising, confirm by hand the same way before removing anything: `cd <projectPath> && claude
   plugins list --json | jq '.[] | select(.id=="<id>")'`.
 - `## orphans` — `{category, item, skill_tag}`, category one of `mcp_server` / `plugin` /
-  `marketplace` / `skill`. Already excludes chezmoi-managed skills and
-  `@{{ $localMarketplaceName }}` plugins. `skill_tag: bundled-by:<plugin>` marks a standalone skill
+  `marketplace` / `skill`. Already excludes chezmoi-managed skills,
+  `@{{ $localMarketplaceName }}` plugins and Claude Code's own `@builtin` plugins. A plugin loaded
+  from a skill folder (`<name>@skills-dir`) is listed once, as a skill. `skill_tag: bundled-by:<plugin>` marks a standalone skill
   that duplicates one bundled by a {{ $localMarketplaceName }} plugin.
 
 If the user already pasted `audit-packages` output, use it for `## orphans` but still run the

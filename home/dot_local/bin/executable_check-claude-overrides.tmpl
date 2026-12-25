@@ -19,7 +19,6 @@ set -euo pipefail
 {{- $profiles := includeTemplate "profile-list" . | fromJson }}
 
 PACKAGES_YAML="{{ $sourceDir }}/.chezmoidata/packages.yaml"
-NATIVE_SKILLS_DIR="{{ $sourceDir }}/dot_claude/skills"
 
 # Parallel arrays, one entry per checked profile: name / live config dir / managed-settings
 # source file (same shape as settings.json).
@@ -36,7 +35,7 @@ Usage: check-claude-overrides [--help]
 
 Detects entries in any ~/.claude* profile's settings.json that silently diverge from that
 profile's chezmoi-managed baseline (dot_claude*/.claude-settings.json):
-  - skillOverrides.<native skill> = "off" / enabledPlugins.<declared plugin> = false that
+  - skillOverrides.<managed skill> = "off" / enabledPlugins.<declared plugin> = false that
     the baseline doesn't explain — an override with no source-of-truth record;
   - a permissions.<key> / env.<key> scalar the baseline manages whose live value differs —
     a runtime change the next chezmoi apply will silently revert.
@@ -74,18 +73,18 @@ read_baseline() {
 }
 
 # ---------------------------------------------------------------------------
-# Reference data: native skills and packages.yaml-declared plugins
+# Reference data: chezmoi-managed skills and declared plugins
 # ---------------------------------------------------------------------------
-native_skills() {
-    [[ -d "$NATIVE_SKILLS_DIR" ]] || return 0
-    for dir in "$NATIVE_SKILLS_DIR"/*/; do
-        [[ -e "$dir" ]] || continue
-        basename "$dir"
-    done
+{{ includeTemplate "managed-skill-names" . }}
+MANAGED_SKILLS=""
+load_managed_skills() {
+    MANAGED_SKILLS="$(claude_chezmoi_managed_skill_names)"
 }
 
+# A managed skill folder that is really a plugin loads as <name>@skills-dir.
 declared_plugins() {
     yq '.packages.darwin.ai.agents.claude_code.plugins[]?' "$PACKAGES_YAML" 2>/dev/null || true
+    awk 'NF {print $0 "@skills-dir"}' <<<"$MANAGED_SKILLS"
 }
 
 # ---------------------------------------------------------------------------
@@ -114,7 +113,7 @@ detect_profile_drift() {
             ! jq -e --arg s "$skill" '.skillOverrides[$s]? == "off"' <<<"$baseline_json" >/dev/null 2>&1; then
             printf '%s\tskillOverrides\t%s\toff\n' "$name" "$skill"
         fi
-    done < <(native_skills)
+    done <<<"$MANAGED_SKILLS"
 
     while IFS= read -r plugin; do
         [[ -z "$plugin" ]] && continue
@@ -183,6 +182,7 @@ run_session_start() {
 
     local idx
     idx="$(resolve_current_profile_index)" || exit 0
+    load_managed_skills 2>/dev/null || exit 0
 
     local name="${PROFILE_NAMES[$idx]}" baseline_path="${PROFILE_BASELINES[$idx]}" config_dir="${PROFILE_DIRS[$idx]}"
 
@@ -273,6 +273,7 @@ fi
 
 require_cmd jq
 require_cmd yq
+load_managed_skills || echo "warning: skill overrides not checked" >&2
 
 if [[ "${1:-}" == "--fix" ]]; then
     shift
