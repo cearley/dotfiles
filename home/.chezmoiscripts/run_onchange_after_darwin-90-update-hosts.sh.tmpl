@@ -38,15 +38,15 @@ print_message "info" "Updating $HOSTS_FILE..."
 create_host_entries() {
     # Create a temporary file to store the parsed entries
     TEMP_ENTRIES=$(mktemp)
-    
+
     # Use .hosts-data.json data to generate host entries
-{{- if stat $hostsDataFile }}
-  {{- if hasKey $hostsData "hosts" }}
-    {{- range $hostsData.hosts }}
-    echo "{{ .address }} {{ .name }}" >> "$TEMP_ENTRIES"
-    {{- end }}
-  {{- end }}
+    cat >"$TEMP_ENTRIES" <<'EOF'
+{{- if hasKey $hostsData "hosts" }}
+{{- range $hostsData.hosts }}
+{{ .address }} {{ .name }}
 {{- end }}
+{{- end }}
+EOF
 
     # Check if we got any entries
     if [ ! -s "$TEMP_ENTRIES" ]; then
@@ -55,7 +55,7 @@ create_host_entries() {
         echo ""
         return 1
     fi
-    
+
     echo "$TEMP_ENTRIES"
 }
 
@@ -66,28 +66,41 @@ backup_hosts() {
     fi
 }
 
+# Print the hosts file without chezmoi-managed lines. grep exits 1 when nothing is left; any
+# other failure must stop the script before it overwrites the hosts file.
+unmanaged_hosts() {
+    sudo grep -v "# chezmoi-managed" "$HOSTS_FILE" || [ $? -eq 1 ]
+}
+
+# Replace the hosts file. mv keeps the temp file's owner and mode, so set them first: a
+# user-owned /etc/hosts could be edited without sudo.
+write_hosts() { # <temp file>
+    sudo chown root:wheel "$1"
+    sudo chmod 644 "$1"
+    sudo mv "$1" "$HOSTS_FILE"
+}
+
 update_hosts() {
     local temp_entries_file="$1"
-    
+    local unmanaged
+
     print_message "info" "Updating $HOSTS_FILE with entries from $HOSTS_DATA_FILE"
-    
+
     TEMP_HOSTS=$(mktemp)
-    
-    # Start with the current hosts file, removing any existing chezmoi-managed entries
-    sudo grep -v "# chezmoi-managed" "$HOSTS_FILE" > "$TEMP_HOSTS" || true
-    
-    # Add a separator comment
-    echo "" >> "$TEMP_HOSTS"
-    echo "$SEPARATOR_COMMENT" >> "$TEMP_HOSTS"
-    
+
+    # Start with the current hosts file minus our entries. The command substitution also drops
+    # trailing blank lines, so repeated runs don't add more.
+    unmanaged=$(unmanaged_hosts)
+    printf '%s\n\n%s\n' "$unmanaged" "$SEPARATOR_COMMENT" >"$TEMP_HOSTS"
+
     # Add the new entries
     while IFS= read -r line; do
-        echo "$line # chezmoi-managed" >> "$TEMP_HOSTS"
-    done < "$temp_entries_file"
-    
+        echo "$line # chezmoi-managed" >>"$TEMP_HOSTS"
+    done <"$temp_entries_file"
+
     # Replace the original hosts file
-    sudo mv "$TEMP_HOSTS" "$HOSTS_FILE"
-    
+    write_hosts "$TEMP_HOSTS"
+
     # Clean up
     rm -f "$temp_entries_file"
 }
@@ -101,8 +114,8 @@ remove_chezmoi_entries() {
     if sudo grep -q "# chezmoi-managed" "$HOSTS_FILE"; then
         backup_hosts
         TEMP_HOSTS=$(mktemp)
-        sudo grep -v "# chezmoi-managed" "$HOSTS_FILE" > "$TEMP_HOSTS"
-        sudo mv "$TEMP_HOSTS" "$HOSTS_FILE"
+        unmanaged_hosts >"$TEMP_HOSTS"
+        write_hosts "$TEMP_HOSTS"
         print_message "success" "Removed all chezmoi-managed entries from $HOSTS_FILE"
     else
         print_message "info" "No chezmoi-managed entries found to remove"
@@ -119,31 +132,30 @@ main() {
         print_message "skip" "No hosts data file found at $HOSTS_DATA_FILE"
         exit 0
     fi
-    
+
     # Create host entries from template data
     if ! temp_entries_file=$(create_host_entries); then
         print_message "skip" "No host entries to process, exiting"
         exit 0
     fi
-    
+
     # Ensure temp file exists
     if [ ! -f "$temp_entries_file" ]; then
         print_message "error" "Temporary entries file not found: $temp_entries_file"
         exit 1
     fi
-    
+
     # Backup the current hosts file
     backup_hosts
-    
+
     # Update the hosts file
     update_hosts "$temp_entries_file"
-    
+
     # Show the changes
     show_changes
-    
+
     print_message "success" "$HOSTS_FILE update completed successfully"
 }
 
 main "$@"
-
-{{ end -}}
+{{- end }}

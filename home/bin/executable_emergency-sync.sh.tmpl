@@ -7,6 +7,7 @@ DRY_RUN=false
 SUCCESSES=()
 SKIPPED=()
 FAILURES=()
+WIP_MOVED=false
 
 {{- if hasKey . "emergency_sync_dirs" }}
 REPO_DIRS=({{- range .emergency_sync_dirs }} "{{ . }}"{{- end }})
@@ -30,66 +31,113 @@ EOF
 for arg in "$@"; do
     case "$arg" in
         --dry-run) DRY_RUN=true ;;
-        --help) usage; exit 0 ;;
-        *) echo "Unknown option: $arg" >&2; usage >&2; exit 1 ;;
+        --help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $arg" >&2
+            usage >&2
+            exit 1
+            ;;
     esac
 done
 
 EMERGENCY_BRANCH="${GITHUB_USERNAME}-dev/emergency/$(date +%Y-%m-%d-%H%M)"
 
+if ! command -v fd >/dev/null 2>&1; then
+    echo "❌ fd is not installed, so no repositories can be found" >&2
+    exit 1
+fi
+
+fail_repo() { # <repo name> <reason>
+    echo "     ❌ $1: $2"
+    FAILURES+=("$1 ($2)")
+}
+
+# Go back to the branch (or detached commit) the repo was on.
+leave_emergency_branch() { # <repo path> <original branch>
+    git -C "$1" checkout "$2" >/dev/null 2>&1 || git -C "$1" checkout - >/dev/null 2>&1
+}
+
+# Commit everything in the working tree to the emergency branch and push it.
+sync_uncommitted() { # <repo path> <repo name> <original branch>
+    local output
+    if ! git -C "$1" checkout -b "$EMERGENCY_BRANCH" >/dev/null 2>&1; then
+        fail_repo "$2" "could not create emergency branch"
+        return
+    fi
+
+    if ! output=$(git -C "$1" add -A 2>&1 &&
+        git -C "$1" commit -m "WIP: Emergency sync from $3 on $(hostname) - $(date '+%Y-%m-%d %H:%M:%S')" 2>&1); then
+        leave_emergency_branch "$1" "$3"
+        git -C "$1" branch -d "$EMERGENCY_BRANCH" >/dev/null 2>&1
+        fail_repo "$2" "commit failed, NOT backed up"
+        tail -n 3 <<<"$output" | sed 's/^/        /'
+        return
+    fi
+
+    WIP_MOVED=true
+    if git -C "$1" push -u origin "$EMERGENCY_BRANCH" >/dev/null 2>&1; then
+        echo "     ✅ pushed → $EMERGENCY_BRANCH"
+        SUCCESSES+=("$2")
+    else
+        fail_repo "$2" "push failed, committed locally only"
+    fi
+    leave_emergency_branch "$1" "$3"
+}
+
+# The working tree is clean but HEAD has commits that no remote has: push them as they are.
+sync_unpushed() { # <repo path> <repo name>
+    if git -C "$1" push origin "HEAD:refs/heads/$EMERGENCY_BRANCH" >/dev/null 2>&1; then
+        echo "     ✅ pushed unpushed commits → $EMERGENCY_BRANCH"
+        SUCCESSES+=("$2")
+    else
+        fail_repo "$2" "push failed, unpushed commits NOT backed up"
+    fi
+}
+
 sync_repo() {
     local repo_path="$1"
-    local repo_name
+    local repo_name current_branch changes unpushed
     repo_name=$(basename "$repo_path")
 
     if ! git -C "$repo_path" rev-parse --git-dir >/dev/null 2>&1; then
         return 0
     fi
 
-    if [[ -z "$(git -C "$repo_path" status --porcelain 2>/dev/null)" ]]; then
+    # Edits inside a submodule can't be committed here; the submodule is scanned as its own repo.
+    if ! changes=$(git -C "$repo_path" status --porcelain --ignore-submodules=dirty 2>/dev/null); then
+        fail_repo "$repo_name" "git status failed"
+        return 0
+    fi
+    # Empty for a repo with no commits yet.
+    unpushed=$(git -C "$repo_path" rev-list -n 1 HEAD --not --remotes 2>/dev/null)
+
+    if [[ -z "$changes" && -z "$unpushed" ]]; then
         SKIPPED+=("$repo_name")
         return 0
     fi
 
     if [[ -z "$(git -C "$repo_path" remote 2>/dev/null)" ]]; then
-        echo "  ⚠️  $repo_name: no remote configured"
-        FAILURES+=("$repo_name (no remote)")
+        fail_repo "$repo_name" "no remote"
         return 0
     fi
 
-    local current_branch
-    current_branch=$(git -C "$repo_path" branch --show-current 2>/dev/null || echo "HEAD")
+    current_branch=$(git -C "$repo_path" branch --show-current 2>/dev/null)
 
     if [[ "$DRY_RUN" == "true" ]]; then
-        echo "  [dry run] $repo_name ($current_branch) → $EMERGENCY_BRANCH"
+        echo "  [dry run] $repo_name (${current_branch:-detached}) → $EMERGENCY_BRANCH"
         SUCCESSES+=("$repo_name")
         return 0
     fi
 
-    echo "  🔵 $repo_name ($current_branch)"
-
-    if ! git -C "$repo_path" checkout -b "$EMERGENCY_BRANCH" >/dev/null 2>&1; then
-        echo "     ❌ could not create emergency branch"
-        FAILURES+=("$repo_name (branch failed)")
-        return 0
-    fi
-
-    git -C "$repo_path" add -A
-    if ! git -C "$repo_path" commit -m "WIP: Emergency sync from $current_branch on $(hostname) - $(date '+%Y-%m-%d %H:%M:%S')" >/dev/null 2>&1; then
-        git -C "$repo_path" checkout "$current_branch" >/dev/null 2>&1 || git -C "$repo_path" checkout - >/dev/null 2>&1
-        SKIPPED+=("$repo_name (nothing to commit after branch)")
-        return 0
-    fi
-
-    if git -C "$repo_path" push -u origin "$EMERGENCY_BRANCH" >/dev/null 2>&1; then
-        echo "     ✅ pushed → $EMERGENCY_BRANCH"
-        SUCCESSES+=("$repo_name")
+    echo "  🔵 $repo_name (${current_branch:-detached})"
+    if [[ -n "$changes" ]]; then
+        sync_uncommitted "$repo_path" "$repo_name" "$current_branch"
     else
-        echo "     ❌ push failed"
-        FAILURES+=("$repo_name (push failed)")
+        sync_unpushed "$repo_path" "$repo_name"
     fi
-
-    git -C "$repo_path" checkout "$current_branch" >/dev/null 2>&1 || git -C "$repo_path" checkout - >/dev/null 2>&1
 }
 
 if [[ "$DRY_RUN" == "true" ]]; then
@@ -118,10 +166,20 @@ if [[ "$found" -eq 0 ]]; then
     exit 0
 fi
 
-echo ""
-echo "Done: ${#SUCCESSES[@]} synced, ${#SKIPPED[@]} skipped (clean), ${#FAILURES[@]} failed"
+print_summary() { # returns 1 if any repo failed
+    echo ""
+    echo "Done: ${#SUCCESSES[@]} synced, ${#SKIPPED[@]} skipped (clean), ${#FAILURES[@]} failed"
 
-if [[ "${#FAILURES[@]}" -gt 0 ]]; then
-    printf "  Failed: %s\n" "${FAILURES[@]}"
-    exit 1
-fi
+    if [[ "$WIP_MOVED" == "true" ]]; then
+        echo "  Uncommitted changes are now on $EMERGENCY_BRANCH, no longer in the working tree."
+        echo "  To get them back in a repo: git cherry-pick --no-commit $EMERGENCY_BRANCH"
+    fi
+
+    if [[ "${#FAILURES[@]}" -gt 0 ]]; then
+        printf "  Failed: %s\n" "${FAILURES[@]}"
+        return 1
+    fi
+    return 0
+}
+
+print_summary

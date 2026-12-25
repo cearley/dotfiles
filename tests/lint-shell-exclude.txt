@@ -3,7 +3,6 @@
 # Only shrinks: remove a file once it is fixed, never add one.
 home/.chezmoiscripts/run_after_darwin-99-report-script-failures.sh.tmpl
 home/.chezmoiscripts/run_once_after_darwin-80-setup-microsoft-defender.sh.tmpl
-home/.chezmoiscripts/run_once_after_darwin-83-login-atuin.sh.tmpl
 home/.chezmoiscripts/run_once_after_darwin-85-configure-system-defaults.sh.tmpl
 home/.chezmoiscripts/run_once_before_darwin-05-install-rosetta.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-35-install-nvm.sh.tmpl
@@ -18,7 +17,6 @@ home/.chezmoiscripts/run_onchange_after_darwin-43-setup-age-key.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-44-migrate-claude-md-symlinks.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-46-setup-ssh-github.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-49-setup-ccenv.sh.tmpl
-home/.chezmoiscripts/run_onchange_after_darwin-90-update-hosts.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-91-setup-cloudflare-tunnel.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-94-setup-syncthing-folders.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-95-restart-syncthing.sh.tmpl
@@ -30,7 +28,6 @@ home/.chezmoiscripts/run_onchange_before_darwin-25-install-tools.sh.tmpl
 home/.chezmoiscripts/run_onchange_before_darwin-26-install-bun-packages.sh.tmpl
 home/.chezmoiscripts/run_onchange_before_darwin-27-install-cargo-packages.sh.tmpl
 home/.chezmoiscripts/run_onchange_before_darwin-28-brew-bundle-install.sh.tmpl
-home/bin/executable_emergency-sync.sh.tmpl
 home/dot_aws/modify_private_credentials.tmpl
 home/dot_claude/skills/bulk-update-memory-workflow/scripts/executable_sweep.sh
 home/dot_claude/skills/clean-claude-orphans/scripts/executable_list-claude-orphans.sh.tmpl

@@ -11,9 +11,9 @@ The system SHALL provide a command that pushes all work-in-progress git reposito
 - **AND** it SHALL use `fd --hidden --glob '.git'` for recursive discovery
 - **AND** it SHALL discover both standard repos (`.git` directory) and worktrees (`.git` file)
 
-#### Scenario: Skip repository with no uncommitted changes
+#### Scenario: Skip repository with nothing to back up
 - **WHEN** a repository has no uncommitted changes
-- **AND** `git status --porcelain` returns empty output
+- **AND** every commit reachable from HEAD is on a remote
 - **THEN** emergency-sync SHALL skip that repository silently
 - **AND** it SHALL count the repository in the "skipped (clean)" summary total
 
@@ -31,6 +31,16 @@ The system SHALL provide a command that pushes all work-in-progress git reposito
 - **AND** it SHALL commit with message `WIP: Emergency sync from <branch> on <hostname> - <datetime>`
 - **AND** it SHALL push the emergency branch to origin
 - **AND** it SHALL return to the original branch after pushing
+
+#### Scenario: Sync clean repository with unpushed commits
+- **WHEN** a repository has no uncommitted changes
+- **AND** HEAD has commits that are on no remote
+- **THEN** emergency-sync SHALL push HEAD to the emergency branch on origin without changing the local repository
+
+#### Scenario: Handle commit failure
+- **WHEN** staging or committing fails, for example because a pre-commit hook rejects the commit
+- **THEN** emergency-sync SHALL count the repository as failed, not skipped
+- **AND** it SHALL return to the original branch with the changes still in the working tree
 
 #### Scenario: Handle push failure
 - **WHEN** `git push` fails for a repository

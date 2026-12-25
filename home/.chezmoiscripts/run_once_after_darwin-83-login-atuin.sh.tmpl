@@ -38,13 +38,17 @@ print_message "info" "Logging in to atuin sync..."
 {{- $password := (keepassxc "atuin").Password }}
 {{- $key := keepassxcAttribute "atuin" "key" }}
 
-if [ "$(atuin key)" != "$key" ]; then
+stored_key={{ $key | shellQuote }}
+
+# Re-key only if the keys differ: purge deletes every record the current key can't decrypt.
+# The stored key may be in either format that atuin prints.
+if [ "$(atuin key)" != "$stored_key" ] && [ "$(atuin key --base64)" != "$stored_key" ]; then
     print_message "info" "Re-keying atuin store..."
     atuin store purge >/dev/null 2>&1 || true
-    atuin store rekey {{ $key | shellQuote }} >/dev/null 2>&1 || true
+    atuin store rekey "$stored_key" >/dev/null 2>&1 || true
 fi
 
-login_output=$(atuin login -u {{ $username | shellQuote }} -p {{ $password | shellQuote }} -k {{ $key | shellQuote }} 2>&1)
+login_output=$(atuin login -u {{ $username | shellQuote }} -p {{ $password | shellQuote }} -k "$stored_key" 2>&1)
 login_status=$?
 
 if [ $login_status -eq 0 ]; then
@@ -62,5 +66,4 @@ else
     print_message "info" "You can manually login later with: atuin login -u {{ $username }}"
     exit 1
 fi
-
-{{ end -}}
+{{- end }}
