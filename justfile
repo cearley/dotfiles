@@ -40,7 +40,7 @@ fix-py *files:
     uvx ruff@0.17.6 format --config pyproject.toml "${files[@]}"
 
 # Install a TS plugin's devDependencies (bun), if not already present. Defaults to
-# chezmoi-tooling-guard; pass another plugin's path, e.g. just install-ts home/.../home-repo
+# chezmoi-tooling-guard; pass another plugin's path to override.
 install-ts plugin=ts_plugin:
     cd {{ plugin }} && { [ -d node_modules ] || bun install --frozen-lockfile --silent; }
 
