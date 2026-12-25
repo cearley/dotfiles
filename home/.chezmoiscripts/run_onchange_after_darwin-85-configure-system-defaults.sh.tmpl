@@ -1,5 +1,8 @@
 {{- if eq .chezmoi.os "darwin" -}}
 #!/bin/bash
+# re-run trigger - changes or every 90 days: {{ includeTemplate "time-bucket" (dict "days" 90) }}
+
+set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
 
@@ -10,7 +13,7 @@ fi
 print_message "info" "Configuring macOS system defaults..."
 
 # Set Terminal font to MesloLGSNF size 13 for all profiles
-osascript <<'APPLESCRIPT' 2>/dev/null
+if osascript <<'APPLESCRIPT' 2>/dev/null
 tell application "Terminal"
     set ProfileNames to name of every settings set
     repeat with ProfileName in ProfileNames
@@ -21,8 +24,7 @@ tell application "Terminal"
     end repeat
 end tell
 APPLESCRIPT
-
-if [ $? -eq 0 ]; then
+then
     print_message "success" "Terminal.app fonts set to MesloLGSNF-Regular 13 for all profiles"
 else
     print_message "warning" "Could not configure Terminal.app fonts"
@@ -36,6 +38,7 @@ defaults write com.googlecode.iterm2 NSQuitAlwaysKeepsWindows -bool true
 defaults write com.googlecode.iterm2 ClickToSelectCommand -bool false
 
 # iTerm2: Load settings from custom folder
+# shellcheck disable=SC2088 # iTerm2 expands the tilde itself
 defaults write com.googlecode.iterm2 PrefsCustomFolder -string "~/.dotfiles/iTerm/settings"
 defaults write com.googlecode.iterm2 LoadPrefsFromCustomFolder -bool false
 

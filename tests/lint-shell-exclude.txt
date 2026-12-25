@@ -2,9 +2,6 @@
 # Applies to --all only; named/staged files are always checked. Edit by hand.
 # Only shrinks: remove a file once it is fixed, never add one.
 home/.chezmoiscripts/run_after_darwin-99-report-script-failures.sh.tmpl
-home/.chezmoiscripts/run_once_after_darwin-80-setup-microsoft-defender.sh.tmpl
-home/.chezmoiscripts/run_once_after_darwin-85-configure-system-defaults.sh.tmpl
-home/.chezmoiscripts/run_once_before_darwin-05-install-rosetta.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-35-install-nvm.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-36-1-install-claude-code.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-36-2-install-claude-skills.sh.tmpl

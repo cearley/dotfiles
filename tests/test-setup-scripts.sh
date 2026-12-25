@@ -82,6 +82,8 @@ cat >"$scratch/bin/atuin" <<STUB
 #!/bin/bash
 echo "\$*" >>"$scratch/atuin.log"
 case "\$*" in
+    status) echo "\$ATUIN_STATUS"; exit "\$ATUIN_STATUS_RC" ;;
+    login*) exit "\${ATUIN_LOGIN_RC:-0}" ;;
     key) echo "\$ATUIN_WORDS" ;;
     "key --base64") echo "\$ATUIN_BASE64" ;;
 esac
@@ -89,10 +91,14 @@ STUB
 chmod +x "$scratch/bin/atuin"
 render "(dict \"chezmoi\" (dict \"os\" \"darwin\" \"homeDir\" \"$scratch/home\" \"sourceDir\" \"$REPO_ROOT/home\"))" \
     ".chezmoiscripts/*-83-login-atuin.sh.tmpl" >"$scratch/atuin-script"
-run_atuin() { # <key as words> <key as base64>
+stamp="$scratch/home/.local/state/chezmoi-scripts/atuin-83.last-failure"
+run_atuin() { # <key as words> <key as base64> [<status exit code> <status output>]
     : >"$scratch/atuin.log"
-    ATUIN_WORDS="$1" ATUIN_BASE64="$2" HOME="$scratch/home" PATH="$scratch/bin:$PATH" \
-        bash "$scratch/atuin-script" >/dev/null 2>&1
+    rm -f "$stamp"
+    rc=0
+    ATUIN_WORDS="$1" ATUIN_BASE64="$2" ATUIN_STATUS_RC="${3:-1}" \
+        ATUIN_STATUS="${4:-Error: You are not logged in to a sync server}" HOME="$scratch/home" PATH="$scratch/bin:$PATH" \
+        bash "$scratch/atuin-script" >/dev/null 2>&1 || rc=$?
     log=$(cat "$scratch/atuin.log")
 }
 stored="mock:atuin:key"
@@ -105,6 +111,14 @@ run_atuin other other
 check "atuin: a different key is re-keyed" has "$log" "store rekey $stored"
 run_atuin "" ""
 check "atuin: no current key skips the purge" lacks "$log" "store purge"
+check "atuin: a successful login records no failure" test ! -e "$stamp"
+run_atuin other other 0 "Username: someone"
+check "atuin: already logged in changes nothing" test "$log" = status
+run_atuin other other 1 "Error: tcp connect error"
+check "atuin: offline changes nothing" test "$log" = status
+check "atuin: offline lets the apply continue and retries" test "$rc" -eq 0 -a -e "$stamp"
+ATUIN_LOGIN_RC=1 run_atuin "$stored" other
+check "atuin: a failed login lets the apply continue and retries" test "$rc" -eq 0 -a -e "$stamp"
 
 echo "---"
 echo "$pass passed, $fail failed"

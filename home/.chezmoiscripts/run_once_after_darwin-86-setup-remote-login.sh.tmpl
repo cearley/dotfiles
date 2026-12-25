@@ -1,3 +1,4 @@
+{{- /* run_once, not periodic: needs sudo, and the setting stays on. */ -}}
 {{- $settings := includeTemplate "machine-settings" . | fromJson -}}
 {{- $machineKey := index $settings "_machine_key" -}}
 {{- if and (eq .chezmoi.os "darwin") (or (eq $machineKey "Mac Studio") (eq $machineKey "MacBook Pro")) -}}

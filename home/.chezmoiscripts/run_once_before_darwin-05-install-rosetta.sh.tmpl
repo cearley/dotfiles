@@ -1,3 +1,4 @@
+{{- /* run_once, not periodic: a one-time OS install that needs sudo and never goes stale. */ -}}
 {{- if and (eq .chezmoi.os "darwin") (eq .chezmoi.arch "arm64") -}}
 #!/bin/bash
 
@@ -10,12 +11,10 @@ fi
 
 print_message "info" "Installing Rosetta on Apple Silicon Mac..."
 
-sudo softwareupdate --install-rosetta --agree-to-license
-if [ $? -ne 0 ]; then
+if ! sudo softwareupdate --install-rosetta --agree-to-license; then
     print_message "error" "Rosetta installation failed"
     exit 1
 fi
 
 print_message "success" "Rosetta installation completed successfully"
-
-{{ end -}}
+{{- end }}

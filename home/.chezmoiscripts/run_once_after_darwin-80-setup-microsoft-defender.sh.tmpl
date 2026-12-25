@@ -1,3 +1,4 @@
+{{- /* run_once, not periodic: a hands-on installer, and the app stays installed. */ -}}
 {{- if and (eq .chezmoi.os "darwin") (has "work" .tags) -}}
 #!/bin/bash
 
@@ -36,5 +37,4 @@ else
 fi
 
 prompt_ready "Press any key to continue..."
-
-{{ end -}}
+{{- end }}

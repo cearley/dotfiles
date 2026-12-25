@@ -1,5 +1,9 @@
 {{- if and (eq .chezmoi.os "darwin") .has_keepassxc_db -}}
 #!/bin/bash
+# re-run trigger - changes or every 7 days: {{ includeTemplate "time-bucket" (dict "days" 7) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "atuin-83") .) }}
+
+set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
 
@@ -10,26 +14,14 @@ fi
 
 print_message "info" "Checking atuin login status..."
 
-# Check if already logged in by looking for session file
-SESSION_FILE="{{ .chezmoi.homeDir }}/.local/share/atuin/session"
-
-if [ -f "$SESSION_FILE" ]; then
-    print_message "info" "Verifying existing atuin session..."
-
-    # Use atuin doctor to verify the session is valid
-    if atuin doctor 2>/dev/null | grep -q '"cloud": true'; then
-        print_message "success" "Already logged in to atuin sync"
-
-        # Show last sync time if available
-        last_sync=$(atuin doctor 2>/dev/null | grep '"last_sync"' | sed 's/.*"last_sync": "\([^"]*\)".*/\1/')
-        if [ -n "$last_sync" ]; then
-            print_message "info" "Last sync: $last_sync"
-        fi
-
-        exit 0
-    else
-        print_message "warning" "Session file exists but appears invalid - attempting login"
-    fi
+if status_output=$(atuin status 2>&1); then
+    print_message "success" "Already logged in to atuin sync"
+    exit 0
+elif ! grep -q "not logged in" <<<"$status_output"; then
+    # Offline or a server error. Logging in wouldn't help, and re-keying could lose history.
+    print_message "warning" "Could not check atuin login status: $(head -n 1 <<<"$status_output")"
+    record_script_failure "atuin-83"
+    exit 0
 fi
 
 print_message "info" "Logging in to atuin sync..."
@@ -42,17 +34,14 @@ stored_key={{ $key | shellQuote }}
 
 # Re-key only if the keys differ: purge deletes every record the current key can't decrypt.
 # The stored key may be in either format that atuin prints. No key at all means nothing to compare.
-current_key=$(atuin key)
+current_key=$(atuin key || true)
 if [ -n "$current_key" ] && [ "$current_key" != "$stored_key" ] && [ "$(atuin key --base64)" != "$stored_key" ]; then
     print_message "info" "Re-keying atuin store..."
     atuin store purge >/dev/null 2>&1 || true
     atuin store rekey "$stored_key" >/dev/null 2>&1 || true
 fi
 
-login_output=$(atuin login -u {{ $username | shellQuote }} -p {{ $password | shellQuote }} -k "$stored_key" 2>&1)
-login_status=$?
-
-if [ $login_status -eq 0 ]; then
+if login_output=$(atuin login -u {{ $username | shellQuote }} -p {{ $password | shellQuote }} -k "$stored_key" 2>&1); then
     print_message "success" "Successfully logged in to atuin sync"
 
     print_message "info" "Performing initial sync..."
@@ -65,6 +54,7 @@ else
     print_message "error" "Failed to login to atuin sync"
     print_message "info" "Error: $login_output"
     print_message "info" "You can manually login later with: atuin login -u {{ $username }}"
-    exit 1
+    # Exit 0 so a failed login doesn't stop the rest of the apply.
+    record_script_failure "atuin-83"
 fi
 {{- end }}
