@@ -23,7 +23,7 @@ jobs:
 
       - name: Install test tools
         run: |
-          brew install bash chezmoi fd jq just shellcheck uv yq
+          brew install bash chezmoi fd jq just uv yq
           bun install -g bashunit@0.54.0
 
       - name: Tests and shell lint with every tag

@@ -81,7 +81,7 @@ The syntax layer SHALL parse without executing, using `sh -n` for a `sh` shebang
 - **THEN** that library isn't parsed by the template's syntax check, and is checked as its own `*.sh` file
 
 ### Requirement: Shared shellcheck configuration
-All shellcheck runs, local and CI, SHALL take their settings from the repo-root `.shellcheckrc`, which enables following sourced files. Callers SHALL NOT pass rule enables or disables on the command line.
+All shellcheck runs, local and CI, SHALL take their settings from the repo-root `.shellcheckrc`, which enables following sourced files. Callers SHALL NOT pass rule enables or disables on the command line. `tests/lint-shell` SHALL run shellcheck at a version pinned in the repo (via `uvx`).
 
 #### Scenario: Sourced shared utilities are followed
 - **WHEN** a rendered script sources `home/scripts/shared-utils.sh` by absolute path
