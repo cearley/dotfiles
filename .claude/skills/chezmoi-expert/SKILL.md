@@ -1,6 +1,6 @@
 ---
 name: chezmoi-expert
-description: Repo-specific chezmoi workflow and troubleshooting for this dotfiles repo — resolving "has changed since chezmoi last wrote it?" drift warnings, choosing between create_/modify_/template-edit, template testing, and this repo's KeePassXC/non-interactive quirks. Use for chezmoi apply/diff/status/update questions, drift or "set up a new machine" questions in this repo. Does NOT cover generic chezmoi command syntax, flags, or package/external management (see `openspec/specs/package-management/` and `openspec/specs/external-dependency-pinning/`).
+description: Repo-specific chezmoi workflow and troubleshooting for this dotfiles repo — resolving "has changed since chezmoi last wrote it?" drift warnings, choosing between create_/modify_/template-edit, adding a package or external, template testing, and this repo's KeePassXC/non-interactive quirks. Use for chezmoi apply/diff/status/update questions, drift or "set up a new machine" questions, and when adding, removing or updating a package (Homebrew, App Store, uv, bun, cargo, SDKMAN) or a chezmoi external in this repo. Does NOT cover generic chezmoi command syntax or flags.
 ---
 
 # Chezmoi Expert (this repo)
@@ -75,6 +75,40 @@ drift, not whichever is most familiar:
   current file on stdin, outputs the merged result (`jq` for JSON). Examples already
   in this repo: `modify_claude_desktop_config.json.tmpl` (manages only `mcpServers`),
   `home/private_dot_ssh/modify_private_authorized_keys.tmpl`.
+
+## Adding a package or external
+
+**Package:** edit `home/.chezmoidata/packages.yaml`; don't write a new install script
+for something an existing key can install.
+
+1. Pick the category: `core` installs everywhere; the others (`dev`, `ai`, `work`, ...)
+   install only on machines with that tag. For a package only one machine needs, edit
+   its file in `home/brewfiles/` instead.
+2. Add a plain string under the matching key: `brews`, `casks`, `mas`, `uv`, `bun`,
+   `cargo` or `sdkman` (put these last two under `dev`, not `core`). Copy the format of a neighbouring entry, including its comment.
+3. For a third-party Homebrew tap, add the tap to that category's `taps`, use the full
+   `owner/tap/name` for the formula or cask, and add **both** strings to
+   `packages.darwin.trusted`. Nothing checks this for you.
+4. Claude Code skills, MCP servers and plugins go under
+   `packages.darwin.ai.agents.claude_code`.
+5. Check the result with `tests/run-template` on the script that reads the key (script
+   23 for Homebrew and App Store). It renders with this machine's tags, so an entry
+   for a tag this machine lacks won't appear.
+
+**External** (an upstream repo unpacked into the home directory): edit
+`home/.chezmoiexternal.toml.tmpl`.
+
+1. Get the commit: `git ls-remote <url> <branch>`. To update an existing external,
+   replace the SHA in its URL and stop here.
+2. Copy a neighbouring `archive` entry and use
+   `https://github.com/<owner>/<repo>/archive/<sha>.tar.gz`. Never use a branch URL for
+   anything that runs or is sourced by a shell, and don't use the `git-repo` type,
+   which can't be pinned.
+3. Check it with `tests/run-template home/.chezmoiexternal.toml.tmpl`.
+
+For anything beyond this, search `openspec/specs/package-management/spec.md` by
+requirement heading (it's over 1,200 lines) and see
+`openspec/specs/external-dependency-pinning/`.
 
 ## Working with templates in this repo
 
