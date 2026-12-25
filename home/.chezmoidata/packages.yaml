@@ -165,15 +165,6 @@ packages:
       uv: # Python tools installed via uv tool install
       - 'aws-sam-cli-local'            # samlocal: wraps aws-sam-cli to target LocalStack
 
-      skills: # Installed via `npx skills add <args>`
-      mcp: # claude mcp add
-      - 'playwright npx @playwright/mcp@latest'
-      - 'localstack-mcp-server -s user -- npx -y @localstack/localstack-mcp-server'
-      plugin_marketplaces: # Claude Code marketplaces (registered via `claude plugins marketplace add`)
-      - 'aws/agent-toolkit-for-aws'
-      plugins: # Claude Code plugins (installed via `claude plugins install`)
-      - 'aws-core@agent-toolkit-for-aws'
-
     # Optional AI packages (ai tag)
     ai:
       taps:

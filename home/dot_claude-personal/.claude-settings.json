@@ -39,9 +39,7 @@
     ]
   },
   "skillOverrides": {
-    "audit-skills": "off",
-    "integrate-worktrees": "off",
-    "parallel-worktrees": "off"
+    "audit-skills": "off"
   },
   "enabledPlugins": {
     "claude-md-management@claude-plugins-official": true,

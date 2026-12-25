@@ -68,11 +68,11 @@ Two opposite-direction senses. A **settings baseline** (`claude-override-audit`'
 usage, and `chezmoi-tooling-guard`'s "managed baseline keys") is authoritative: the
 profile's `.claude-settings.json` is the source of truth a live `settings.json` is
 checked or guarded against drifting from. A **lint suppression baseline**
-(`eslint-suppressions.json`, same idea as `tests/lint-shell-exclude.txt`) is the
+(`tests/lint-shell-exclude.txt`) is the
 opposite: a list of *known, currently-tolerated* violations, which should only ever
 shrink — new code is never added to it. The first says "this is correct, don't
 drift"; the second says "this is wrong, but pre-existing, don't let it grow."
-Canonical: `openspec/specs/claude-override-audit/spec.md`, `home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard/eslint-suppressions.json`
+Canonical: `openspec/specs/claude-override-audit/spec.md`, `tests/lint-shell-exclude.txt`
 
 ## chezmoi-expert (skill)
 The Claude Code skill at `.claude/skills/chezmoi-expert/`. Despite the name, it is

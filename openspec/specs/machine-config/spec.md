@@ -73,7 +73,7 @@ The `machine-config` template SHALL provide a single source of truth for all mac
 Templates SHALL support inclusion of other templates via `includeTemplate`.
 
 #### Scenario: Nested template inclusion
-- **WHEN** `machine-brewfile-path` includes `machine-config`
+- **WHEN** one template includes `machine-config`
 - **THEN** chezmoi SHALL execute both templates in sequence
 - **AND** SHALL pass the template context to included templates
 
