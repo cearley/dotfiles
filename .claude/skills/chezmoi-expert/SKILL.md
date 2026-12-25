@@ -88,7 +88,7 @@ for something an existing key can install.
    `cargo` or `sdkman` (put these last two under `dev`, not `core`). Copy the format of a neighbouring entry, including its comment.
 3. For a third-party Homebrew tap, add the tap to that category's `taps`, use the full
    `owner/tap/name` for the formula or cask, and add **both** strings to
-   `packages.darwin.trusted`. Nothing checks this for you.
+   `packages.darwin.trusted`. CI checks this after a push; nothing checks it locally.
 4. Claude Code skills, MCP servers and plugins go under
    `packages.darwin.ai.agents.claude_code`.
 5. Check the result with `tests/run-template` on the script that reads the key (script
