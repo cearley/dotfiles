@@ -1,10 +1,14 @@
 {{- if .has_keepassxc_db -}}
 #!/bin/bash
+set -euo pipefail
+
+# shellcheck source=/dev/null
+source "$HOME/.config/jev/openrouter.env"
 
 curl -X POST https://openrouter.ai/api/v1/systemone \
-  -H "authorization: Bearer {{ keepassxcAttribute "OpenRouter" "TypeSafe Key" | shellQuote }}" \
-  -H "content-type: application/json" \
-  -d '{
+    -H "authorization: Bearer ${OPENROUTER_API_KEY:?not set in ~/.config/jev/openrouter.env}" \
+    -H "content-type: application/json" \
+    -d '{
     "model": "~typesafe/jev-latest",
     "state": {},
     "questions": {
