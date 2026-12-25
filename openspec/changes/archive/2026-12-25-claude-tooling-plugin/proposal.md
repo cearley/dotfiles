@@ -11,9 +11,8 @@
 > chezmoi-managed Claude Code guards on the mod architecture (see also `ccenv-profile-guard`,
 > which replaced the sibling `claude-profile-mismatch-guard` hook the same way) rather than
 > moving classic `hooks/hooks.json` script registration into a plugin. 0/18 tasks were ever
-> started; nothing here was implemented. Left in place rather than archived, since `archive`
-> merges a change's spec deltas into the main specs, which would be wrong for a change that
-> was never built.
+> started; nothing here was implemented. Archived 2026-12-25 with
+> `--skip-specs`, so its spec deltas were never merged into the main specs.
 
 ## Why
 

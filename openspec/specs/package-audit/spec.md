@@ -55,7 +55,7 @@ The audit SHALL compute the "declared" set of packages using only the chezmoi ta
 - **THEN** the audit SHALL NOT report that package as an orphan
 
 ### Requirement: Per-Manager Audit Coverage
-The audit SHALL produce orphan reports for each of the following package managers when its CLI is available: Homebrew (taps, formulae, casks), UV tools, Bun global packages, Cargo crates, SDKMAN candidates, Claude Code plugins, Claude Code plugin marketplaces, and Claude Code skills.
+The audit SHALL produce orphan reports for each of the following package managers when its CLI is available: Homebrew (taps, formulae, casks), UV tools, Bun global packages, Cargo crates, SDKMAN candidates, Claude Code plugins, Claude Code plugin marketplaces, Claude Code MCP servers, and Claude Code skills. The Claude Code sections SHALL be computed by a shared library, deployed to `~/.local/lib/audit-claude-code.sh` from `home/dot_local/lib/audit-claude-code.sh.tmpl`, sourced by both `audit-packages` and any other script needing the same declared-vs-installed facts, rather than duplicated independently.
 
 #### Scenario: Homebrew brews section
 - **WHEN** the `brew` command is available
@@ -100,6 +100,17 @@ The audit SHALL produce orphan reports for each of the following package manager
 - **AND** the `ai` tag is active
 - **THEN** the audit SHALL list installed Claude plugins not declared under any active tag's `plugins` list
 - **AND** SHALL NOT list `@builtin` plugins, which ship with Claude Code, or `@skills-dir` plugins, which the skills section covers
+
+#### Scenario: Chezmoi-personal plugins are not orphans
+- **WHEN** an installed plugin's `id` ends `@chezmoi-personal`
+- **THEN** the audit SHALL treat it as declared regardless of whether it also appears in `packages.yaml`'s `plugins` list
+- **AND** it SHALL NOT be reported as a Claude Code plugins orphan, since the chezmoi-personal marketplace manifest (`~/.local/share/claude-plugins/.claude-plugin/marketplace.json`) is its own legitimate declaration source, independent of `packages.yaml`
+
+#### Scenario: Multi-scope plugin installs are deduplicated
+- **WHEN** the same plugin `id` is installed at more than one scope (e.g. `user` and `project`)
+- **AND** that `id` is declared exactly once (in `packages.yaml` or via the chezmoi-personal marketplace)
+- **THEN** the audit SHALL NOT report that plugin as an orphan
+- **AND** this SHALL hold regardless of how many scopes the plugin is installed in
 
 #### Scenario: Claude Code marketplaces section
 - **WHEN** the `claude` command is available
