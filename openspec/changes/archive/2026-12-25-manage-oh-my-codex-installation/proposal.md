@@ -1,5 +1,8 @@
 # Proposal
 
+> **Status: Dropped (2026-12-25).** Not built (0/10 tasks). Archived with `--skip-specs`, so its spec
+> was never added to the main specs.
+
 ## Why
 
 Chezmoi already provisions the OMC CLI and Claude Code plugin, but OMX installation is not declared, making the equivalent Codex workflow a machine-local setup. Declare the OMX executable through the existing package layer and document native plugin activation without letting an unattended dotfiles apply rewrite Codex guidance or configuration.
