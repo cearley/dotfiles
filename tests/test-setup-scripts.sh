@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Behaviour tests for setup scripts 39 (bicep), 46 (commit signing check only), 83 (atuin) and
-# 90 (hosts).
+# 90 (hosts), and for the bootstrap hook in hooks/pre.
 #
 # Rendered scripts run with a scratch HOME and stub sudo/atuin/az commands.
 # Template data that names real paths is overridden, so nothing outside the scratch dir changes.
@@ -176,6 +176,42 @@ check "signing: unset warns" has "$out" "warning: The key can sign, but commit s
 check "signing: unset isn't reported as verified" lacks "$out" "success"
 run_signing '[commit]\n\tgpgsign = false\n'
 check "signing: false warns" has "$out" "commit signing is off"
+
+# --- hooks/pre: Homebrew bootstrap ------------------------------------------------------------
+# The stub curl stands in for the download, so the real installer can't run.
+hook="$scratch/hook"
+mkdir -p "$hook/bin" "$hook/pre"
+printf '#!/bin/sh\necho Darwin\n' >"$hook/bin/uname"
+# shellcheck disable=SC2016 # the stub expands it
+printf '#!/bin/sh\nprintf "%%s" "$INSTALLER"\n' >"$hook/bin/curl"
+cp "$hook/bin/uname" "$hook/bin/git"
+cp "$hook/bin/uname" "$hook/bin/clang"
+chmod +x "$hook"/bin/*
+run_brew_install() { # <what the downloaded installer does>
+    rm -f "$hook/bin/brew"
+    rc=0
+    out=$(INSTALLER="$1" HOME="$hook" PATH="$hook/bin:/usr/bin:/bin" \
+        sh "$REPO_ROOT/hooks/pre/install-package-manager.sh" 2>&1) || rc=$?
+}
+run_brew_install "exit 1"
+check "bootstrap: a failed Homebrew install stops" test "$rc" -ne 0
+check "bootstrap: a failed install isn't reported as a success" lacks "$out" successfully
+run_brew_install ""
+check "bootstrap: a failed download stops" test "$rc" -ne 0
+run_brew_install "cp '$hook/bin/uname' '$hook/bin/brew'"
+check "bootstrap: a working install succeeds" has "$rc $out" "0 Installing Homebrew"
+check "bootstrap: ~/.zprofile is left to chezmoi" test ! -e "$hook/.zprofile"
+
+cp "$REPO_ROOT/hooks/pre/bootstrap" "$hook/pre/"
+# shellcheck disable=SC2016 # the stub expands it
+printf '#!/bin/sh\nexit "$STEP1"\n' >"$hook/pre/install-package-manager.sh"
+# shellcheck disable=SC2016 # the stub expands it
+printf '#!/bin/sh\necho "step 2 PATH=$PATH"\n' >"$hook/pre/install-password-manager.sh"
+chmod +x "$hook"/pre/*
+out=$(STEP1=0 PATH="$hook/bin:/usr/bin:/bin" bash "$hook/pre/bootstrap" 2>&1)
+check "bootstrap: Homebrew's folder is added to a short PATH" has "$out" ":/opt/homebrew/bin"
+out=$(STEP1=1 PATH="$hook/bin:/usr/bin:/bin" bash "$hook/pre/bootstrap" 2>&1) || true
+check "bootstrap: a failed first step skips the second" lacks "$out" "step 2"
 
 echo "---"
 echo "$pass passed, $fail failed"
