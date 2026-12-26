@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Behaviour tests for setup scripts 83 (atuin) and 90 (hosts).
+# Behaviour tests for setup scripts 46 (commit signing check only), 83 (atuin) and 90 (hosts).
 #
 # Rendered scripts run with a scratch HOME and stub sudo/atuin commands.
 # Template data that names real paths is overridden, so nothing outside the scratch dir changes.
@@ -119,6 +119,25 @@ check "atuin: offline changes nothing" test "$log" = status
 check "atuin: offline lets the apply continue and retries" test "$rc" -eq 0 -a -e "$stamp"
 ATUIN_LOGIN_RC=1 run_atuin "$stored" other
 check "atuin: a failed login lets the apply continue and retries" test "$rc" -eq 0 -a -e "$stamp"
+
+# --- script 46: commit signing check ----------------------------------------------------------
+# Only this function runs; the rest of the script changes keys and the GitHub account.
+"$REPO_ROOT/tests/run-template" "$REPO_ROOT"/home/.chezmoiscripts/*-46-setup-ssh-github.sh.tmpl |
+    sed -n '/^verify_commit_signing() {/,/^}/p' >"$scratch/signing-fn"
+check "signing: the check was found in script 46" test -s "$scratch/signing-fn"
+ssh-keygen -q -t ed25519 -N '' -f "$scratch/key"
+run_signing() { # <git config lines>
+    printf '[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = %s\n%b' "$scratch/key.pub" "$1" >"$scratch/gitconfig"
+    out=$(GIT_CONFIG_GLOBAL="$scratch/gitconfig" SSH_AUTH_SOCK='' bash -c \
+        'set -euo pipefail; print_message() { echo "$1: $2"; }; source "$1"; verify_commit_signing' _ "$scratch/signing-fn" 2>&1)
+}
+run_signing '[commit]\n\tgpgsign = true\n'
+check "signing: on is reported as verified" has "$out" "success: Commit signing verified"
+run_signing ''
+check "signing: unset warns" has "$out" "warning: The key can sign, but commit signing is off"
+check "signing: unset isn't reported as verified" lacks "$out" "success"
+run_signing '[commit]\n\tgpgsign = false\n'
+check "signing: false warns" has "$out" "commit signing is off"
 
 echo "---"
 echo "$pass passed, $fail failed"

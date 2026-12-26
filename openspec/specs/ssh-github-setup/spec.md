@@ -117,13 +117,19 @@ The script SHALL verify that `gh` and `ssh-keygen` and `ssh-add` are available b
 - **THEN** the script SHALL exit with a non-zero status and print which tool is missing
 
 ### Requirement: Commit signing verification
-After registering the GitHub signing key, the script SHALL verify that git's SSH commit signing configuration is correct and that the local SSH agent can produce a valid signature. The script SHALL read `user.signingkey` from global git config, resolve any leading `~` to `$HOME`, confirm the key file exists and is readable, and then invoke `ssh-keygen -Y sign -n git -f <keyfile> -` on a throwaway string. If any check fails, the script SHALL print a `warning` message identifying the specific failure and continue (non-fatal). If all checks pass, the script SHALL print a `success` message.
+After registering the GitHub signing key, the script SHALL verify that git's SSH commit signing configuration is correct and that the local SSH agent can produce a valid signature. The script SHALL read `user.signingkey` from global git config, resolve any leading `~` to `$HOME`, confirm the key file exists and is readable, and then invoke `ssh-keygen -Y sign -n git -f <keyfile> -` on a throwaway string. It SHALL then confirm that global `commit.gpgsign` is true. If any check fails, the script SHALL print a `warning` message identifying the specific failure and continue (non-fatal). If all checks pass, the script SHALL print a `success` message.
 
 #### Scenario: All signing checks pass
 - **WHEN** `git config --global gpg.format` returns `ssh`
 - **AND** `git config --global user.signingkey` returns a path that resolves to an existing readable file
 - **AND** `ssh-keygen -Y sign -n git -f <keyfile> -` exits 0 on a throwaway input
+- **AND** `git config --global --type=bool commit.gpgsign` returns `true`
 - **THEN** the script SHALL print a success message confirming commit signing is operational
+
+#### Scenario: Key can sign but signing is off
+- **WHEN** the test signature succeeds
+- **AND** global `commit.gpgsign` is unset or not true
+- **THEN** the script SHALL print a warning that commit signing is off and SHALL NOT print the success message
 
 #### Scenario: gpg.format is not ssh
 - **WHEN** `git config --global gpg.format` does not return `ssh` (or is unset)

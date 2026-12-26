@@ -31,6 +31,7 @@ if ! require_tools gh ssh-keygen ssh-add; then
 fi
 
 # Template-baked constants
+# shellcheck disable=SC1112 # a machine name can contain a curly apostrophe
 MACHINE_NAME={{ $machineName | shellQuote }}
 SSH_ENTRY_NAME={{ $sshEntryName | shellQuote }}
 {{- if $sshEntryName }}
@@ -54,7 +55,7 @@ trap cleanup EXIT INT TERM
 setup_askpass_script() {
     ASKPASS_SCRIPT=$(mktemp)
     chmod 700 "$ASKPASS_SCRIPT"
-    cat > "$ASKPASS_SCRIPT" << 'ASKPASS_EOF'
+    cat >"$ASKPASS_SCRIPT" <<'ASKPASS_EOF'
 #!/bin/bash
 printf '%s' "$SSH_PASSPHRASE"
 ASKPASS_EOF
@@ -77,7 +78,7 @@ check_or_generate_key() {
     if [ -n "$SSH_ENTRY_NAME" ]; then
         setup_askpass_script
         DISPLAY="${DISPLAY:-}" SSH_ASKPASS="$ASKPASS_SCRIPT" SSH_ASKPASS_REQUIRE="force" \
-            ssh-keygen -t ed25519 -C "$MACHINE_NAME" -f "$key_file" < /dev/null
+            ssh-keygen -t ed25519 -C "$MACHINE_NAME" -f "$key_file" </dev/null
         rm -f "$ASKPASS_SCRIPT"
         ASKPASS_SCRIPT=""
     else
@@ -123,7 +124,7 @@ load_ssh_agent() {
     local local_fp
     local_fp=$(ssh-keygen -lf "$pub_key_file" 2>/dev/null | awk '{print $2}')
 
-    if [ -n "$local_fp" ] && ssh-add -l 2>/dev/null | grep -qF "$local_fp"; then
+    if [ -n "$local_fp" ] && grep -qF "$local_fp" < <(ssh-add -l 2>/dev/null); then
         print_message "skip" "SSH key already loaded in agent"
         return 0
     fi
@@ -138,18 +139,18 @@ load_ssh_agent() {
         local add_exit_code=0
         add_output=$(
             SSH_ASKPASS="$ASKPASS_SCRIPT" \
-            SSH_ASKPASS_REQUIRE="force" \
-            DISPLAY="${DISPLAY:-}" \
-            ssh-add --apple-use-keychain "$key_file" < /dev/null 2>&1
+                SSH_ASKPASS_REQUIRE="force" \
+                DISPLAY="${DISPLAY:-}" \
+                ssh-add --apple-use-keychain "$key_file" </dev/null 2>&1
         ) || add_exit_code=$?
 
-        if echo "$add_output" | grep -qi "illegal option"; then
+        if grep -qi "illegal option" <<<"$add_output"; then
             # --apple-use-keychain not supported; retry with plain ssh-add
             print_message "info" "macOS Keychain flag unsupported, using plain ssh-add..."
             SSH_ASKPASS="$ASKPASS_SCRIPT" \
-            SSH_ASKPASS_REQUIRE="force" \
-            DISPLAY="${DISPLAY:-}" \
-            ssh-add "$key_file" < /dev/null
+                SSH_ASKPASS_REQUIRE="force" \
+                DISPLAY="${DISPLAY:-}" \
+                ssh-add "$key_file" </dev/null
         elif [ "$add_exit_code" -ne 0 ]; then
             echo "$add_output" >&2
             rm -f "$ASKPASS_SCRIPT"
@@ -204,7 +205,7 @@ is_key_registered() {
 
     while IFS= read -r key_value; do
         [ -z "$key_value" ] && continue
-        printf '%s\n' "$key_value" > "$key_tmp"
+        printf '%s\n' "$key_value" >"$key_tmp"
         local remote_fp
         remote_fp=$(ssh-keygen -lf "$key_tmp" 2>/dev/null | awk '{print $2}')
         if [ "$remote_fp" = "$local_fp" ]; then
@@ -276,7 +277,13 @@ verify_commit_signing() {
         return 0
     fi
 
-    print_message "success" "Commit signing verified (ssh-keygen -Y sign succeeded)"
+    if [ "$(git config --global --type=bool commit.gpgsign 2>/dev/null)" != "true" ]; then
+        print_message "warning" "The key can sign, but commit signing is off: git config commit.gpgsign is not 'true'"
+        echo "Run 'chezmoi apply' to ensure ~/.gitconfig is up to date."
+        return 0
+    fi
+
+    print_message "success" "Commit signing verified (it is on, and a test signature succeeded)"
 }
 
 # --- Phase 5: Connectivity test ---
@@ -349,18 +356,18 @@ analyze_ssh_output() {
     local exit_code="$2"
 
     # GitHub returns exit code 1 for successful authentication (no shell access)
-    if [ "$exit_code" -eq 1 ] && echo "$output" | grep -q "successfully authenticated"; then
+    if [ "$exit_code" -eq 1 ] && grep -q "successfully authenticated" <<<"$output"; then
         print_message "success" "SSH connection to GitHub successful!"
         echo "$output"
         return 0
     fi
 
     # Check for specific error patterns
-    if echo "$output" | grep -q "Permission denied"; then
+    if grep -q "Permission denied" <<<"$output"; then
         print_permission_denied_help "$output"
-    elif echo "$output" | grep -q "Could not resolve hostname\|Name or service not known"; then
+    elif grep -q "Could not resolve hostname\|Name or service not known" <<<"$output"; then
         print_network_error_help "$output"
-    elif echo "$output" | grep -q "Connection timed out\|Connection refused"; then
+    elif grep -q "Connection timed out\|Connection refused" <<<"$output"; then
         print_network_error_help "$output"
     else
         print_unknown_error_help "$output"
@@ -372,18 +379,18 @@ analyze_ssh_output() {
 test_ssh_connection() {
     print_message "info" "Testing SSH connection to GitHub..."
 
-    local ssh_cmd="ssh -T -o ConnectTimeout=$SSH_CONNECT_TIMEOUT -o BatchMode=yes git@github.com"
+    local ssh_cmd=(ssh -T -o "ConnectTimeout=$SSH_CONNECT_TIMEOUT" -o BatchMode=yes git@github.com)
     local ssh_output
     local ssh_exit_code=0
 
     # Prefer gtimeout (macOS coreutils) → timeout → no timeout
     if command_exists gtimeout; then
-        ssh_output=$(gtimeout "$SSH_TIMEOUT" $ssh_cmd 2>&1) || ssh_exit_code=$?
+        ssh_output=$(gtimeout "$SSH_TIMEOUT" "${ssh_cmd[@]}" 2>&1) || ssh_exit_code=$?
     elif command_exists timeout; then
-        ssh_output=$(timeout "$SSH_TIMEOUT" $ssh_cmd 2>&1) || ssh_exit_code=$?
+        ssh_output=$(timeout "$SSH_TIMEOUT" "${ssh_cmd[@]}" 2>&1) || ssh_exit_code=$?
     else
         print_message "warning" "timeout command not available, SSH may hang"
-        ssh_output=$($ssh_cmd 2>&1) || ssh_exit_code=$?
+        ssh_output=$("${ssh_cmd[@]}" 2>&1) || ssh_exit_code=$?
     fi
 
     # Handle timeout exit codes
