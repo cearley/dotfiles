@@ -1,5 +1,8 @@
 # Pre-Commit Secret-Scan Hook — Design
 
+> Built differently on 2026-12-26: the scan is a global Git hook in `home/dot_gitconfig.tmpl`, so it
+> covers every repo. See "Secret scan before every commit" in `openspec/specs/secret-management/spec.md`.
+
 ## Context
 
 An audit of this repo against an external "AI-aware dotfiles" article's five-pillar

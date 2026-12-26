@@ -8,6 +8,11 @@
 	format = ssh
 [commit]
 	gpgsign = true
+# Runs before every commit in every repo, as well as the repo's own hooks (Git 2.54 or later).
+# Homebrew's folders are added because apps may commit with a short PATH.
+[hook "secret-scan"]
+	event = pre-commit
+	command = PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" gitleaks git --pre-commit --staged --redact --verbose --no-banner --log-level warn
 [core]
 	autocrlf = input
 {{- if has "dev" .tags }}

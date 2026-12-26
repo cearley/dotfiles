@@ -42,6 +42,22 @@ The repository SHALL NOT contain any hardcoded secrets, credentials, or sensitiv
 - **THEN** tokens SHALL be retrieved from KeePassXC entries
 - **AND** SHALL be injected at template execution time
 
+### Requirement: Secret scan before every commit
+The global Git config SHALL define a `secret-scan` hook that runs gitleaks on the staged changes before each commit in every repository, in addition to the repository's own hooks. gitleaks SHALL be a `core` package.
+
+#### Scenario: Staged secret
+- **WHEN** a commit in any repository stages a secret that gitleaks recognizes
+- **THEN** the commit SHALL be rejected
+- **AND** the file, line and rule SHALL be printed with the secret redacted
+
+#### Scenario: Repository with its own hooks
+- **WHEN** a repository sets `core.hooksPath` or has its own `pre-commit` hook
+- **THEN** both the scan and that hook SHALL run
+
+#### Scenario: Scanner missing
+- **WHEN** gitleaks is not installed
+- **THEN** the commit SHALL be rejected
+
 ### Requirement: Machine-Specific KeePassXC Entries
 The system SHALL support machine-specific KeePassXC entry names via the machine configuration system.
 

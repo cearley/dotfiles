@@ -3,7 +3,7 @@
 
 # Isolated suites run by `just test` (D9). Each was audited: it works in a scratch dir, and
 # either runs a repo script directly or runs a rendered one with stub commands and scratch paths.
-test_suites := "tests/test-audit-packages.sh tests/test-claude-managed-skills.sh tests/test-setup-scripts.sh tests/test-skillspector-utils.sh"
+test_suites := "tests/test-audit-packages.sh tests/test-claude-managed-skills.sh tests/test-secret-scan.sh tests/test-setup-scripts.sh tests/test-skillspector-utils.sh"
 python_test_suites := "tests/test_mas_installation.py"
 pytest_suites := "tests/test_skillspector_utils.py"
 ts_plugin := "home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard"

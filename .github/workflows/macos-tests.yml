@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@main
 
       - name: Install test tools
-        run: brew install bash chezmoi fd jq just uv yq
+        run: brew install bash chezmoi fd gitleaks jq just uv yq
 
       - name: Tests and shell lint with every tag
         run: |
