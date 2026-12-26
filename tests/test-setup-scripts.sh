@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Behaviour tests for setup scripts 46 (commit signing check only), 83 (atuin) and 90 (hosts).
+# Behaviour tests for setup scripts 39 (bicep), 46 (commit signing check only), 83 (atuin) and
+# 90 (hosts).
 #
-# Rendered scripts run with a scratch HOME and stub sudo/atuin commands.
+# Rendered scripts run with a scratch HOME and stub sudo/atuin/az commands.
 # Template data that names real paths is overridden, so nothing outside the scratch dir changes.
 #
 # Usage: tests/test-setup-scripts.sh
@@ -119,6 +120,43 @@ check "atuin: offline changes nothing" test "$log" = status
 check "atuin: offline lets the apply continue and retries" test "$rc" -eq 0 -a -e "$stamp"
 ATUIN_LOGIN_RC=1 run_atuin "$stored" other
 check "atuin: a failed login lets the apply continue and retries" test "$rc" -eq 0 -a -e "$stamp"
+
+# --- script 39: bicep -------------------------------------------------------------------------
+bicep="$scratch/home/.azure/bin/bicep"
+stamp="$scratch/home/.local/state/chezmoi-scripts/bicep-39.last-failure"
+cat >"$scratch/bin/az" <<STUB
+#!/bin/bash
+echo "\$*" >>"$scratch/az.log"
+mkdir -p "$scratch/home/.azure/bin"
+[ "\$AZ_MODE" = fail ] || touch "$bicep"
+[ "\$AZ_MODE" != ok ] || chmod +x "$bicep"
+[ "\$AZ_MODE" != fail ]
+STUB
+chmod +x "$scratch/bin/az"
+render_bicep() {
+    PATH="$scratch/bin:$PATH" render \
+        "(dict \"tags\" (list \"dev\") \"chezmoi\" (dict \"os\" \"darwin\" \"homeDir\" \"$scratch/home\" \"sourceDir\" \"$REPO_ROOT/home\"))" \
+        ".chezmoiscripts/*-39-install-bicep-cli.sh.tmpl" >"$scratch/bicep-script"
+}
+run_bicep() { # <what az does: ok, partial (leaves a non-executable file) or fail>
+    : >"$scratch/az.log"
+    rm -f "$stamp"
+    rc=0
+    AZ_MODE="$1" HOME="$scratch/home" PATH="$scratch/bin:$PATH" bash "$scratch/bicep-script" >/dev/null 2>&1 || rc=$?
+}
+render_bicep
+check "bicep: the trigger tracks the Azure CLI" grep -q "Azure CLI is present" "$scratch/bicep-script"
+run_bicep fail
+check "bicep: a failed install lets the apply continue and retries" test "$rc" -eq 0 -a -e "$stamp"
+before=$(cat "$scratch/bicep-script")
+render_bicep
+check "bicep: a recorded failure changes the script, so it runs again" test "$(cat "$scratch/bicep-script")" != "$before"
+run_bicep partial
+check "bicep: a partial download counts as a failure" test "$rc" -eq 0 -a -e "$stamp"
+run_bicep ok
+check "bicep: a successful install records no failure" test "$rc" -eq 0 -a -x "$bicep" -a ! -e "$stamp"
+run_bicep fail
+check "bicep: an existing install is left alone" test "$rc" -eq 0 -a ! -s "$scratch/az.log"
 
 # --- script 46: commit signing check ----------------------------------------------------------
 # Only this function runs; the rest of the script changes keys and the GitHub account.
