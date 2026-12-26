@@ -1,0 +1,18 @@
+{{- $settings := includeTemplate "machine-settings" . | fromJson -}}
+{{- $claudeEnvs := default (list "~/.claude") (index $settings "claude_envs") -}}
+{{- $dirs := list -}}
+{{- range $claudeEnvs -}}{{- $dirs = append $dirs (printf "%s/projects" .) -}}{{- end -}}
+#!/bin/bash
+# Manage only projects_dirs; keep other keys (e.g. clients), which are set by hand.
+
+set -euo pipefail
+
+existing=$(cat)
+[ -z "$existing" ] && existing='{}'
+
+if ! command -v jq >/dev/null 2>&1; then
+    printf '%s\n' "$existing"
+    exit 0
+fi
+
+jq --argjson dirs '{{ $dirs | toJson }}' '.projects_dirs = $dirs' <<<"$existing"
