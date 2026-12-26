@@ -1,6 +1,6 @@
 {{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
-# SkillSpector baseline for this repo's setup-memory-workflow skill
-# (home/dot_claude/skills/setup-memory-workflow).
+# SkillSpector baseline for the setup-memory-workflow skill
+# (github.com/cearley/setup-memory-workflow, installed from .chezmoiexternal.toml.tmpl).
 # Every entry below was manually verified against source on 2026-12-22 and confirmed
 # a false positive from `skillspector scan --no-llm` substring/pattern matching.
 # Two findings are intentionally NOT suppressed, so they still surface on future scans:

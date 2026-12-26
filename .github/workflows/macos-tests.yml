@@ -19,12 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@main
 
-      - uses: oven-sh/setup-bun@v2
-
       - name: Install test tools
-        run: |
-          brew install bash chezmoi fd jq just uv yq
-          bun install -g bashunit@0.54.0
+        run: brew install bash chezmoi fd jq just uv yq
 
       - name: Tests and shell lint with every tag
         run: |

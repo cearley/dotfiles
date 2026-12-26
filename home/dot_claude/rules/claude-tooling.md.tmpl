@@ -32,6 +32,9 @@ silent fallback makes every later check read the wrong profile.
 
 - **Native skills** (`{{ $sourceDir }}/dot_claude/skills/`) are authored in this repo; `ls`
   there is authoritative over any hand-maintained list.
+- **`setup-memory-workflow` and `bulk-update-memory-workflow`** are authored in the
+  `cearley/setup-memory-workflow` repo and pinned to a commit in
+  `{{ $sourceDir }}/.chezmoiexternal.toml.tmpl`: edit and push there, then update the pin here.
 - **External skills, MCP servers, and plugins/marketplaces** are declared under
   `packages.darwin.ai.agents.claude_code` in `{{ $sourceDir }}/.chezmoidata/packages.yaml` and
   installed from there by chezmoi scripts — that file is the source of truth, not anything

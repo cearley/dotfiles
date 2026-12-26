@@ -227,7 +227,7 @@ packages:
             command: npx openspec-mcp --with-dashboard
           skills: # Installed via `npx skills add <args> -g`
           # Retain these four capabilities; BM 1.x contract guidance lives in
-          # docs/architecture/setup-memory-workflow.md (upstream examples may be stale).
+          # the cearley/setup-memory-workflow repo (upstream examples may be stale).
           - 'basicmachines-co/basic-memory-skills --skill memory-defrag'
           - 'basicmachines-co/basic-memory-skills --skill memory-lifecycle'
           - 'basicmachines-co/basic-memory-skills --skill memory-notes'

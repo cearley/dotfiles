@@ -3,7 +3,8 @@
 
 {{- $skillFiles := glob (printf "%s/dot_claude/skills/**" .chezmoi.sourceDir) }}
 {{- $pluginSkillFiles := glob (printf "%s/dot_local/share/claude-plugins/plugins/*/skills/**" .chezmoi.sourceDir) }}
-{{- $skillsHash := "" }}
+{{- /* Externals can hold skills too; their pins stand in for their content. */ -}}
+{{- $skillsHash := include ".chezmoiexternal.toml.tmpl" }}
 {{- range $skillFiles }}
   {{- if not (stat .).isDir }}
     {{- $skillsHash = printf "%s%s" $skillsHash (include .) }}
@@ -15,7 +16,7 @@
   {{- end }}
 {{- end }}
 
-# run_onchange trigger - home/dot_claude/skills or plugin-bundled skills content
+# run_onchange trigger - home/dot_claude/skills, plugin-bundled skills or external pins
 # changes ({{ $skillsHash | sha256sum }}), or every 7 days: {{ includeTemplate "time-bucket" (dict "days" 7) }}
 
 set -euo pipefail

@@ -3,9 +3,8 @@
 
 # Isolated suites run by `just test` (D9). Each was audited: it works in a scratch dir, and
 # either runs a repo script directly or runs a rendered one with stub commands and scratch paths.
-test_suites := "tests/test-audit-packages.sh tests/test-basic-memory-write-guard.sh tests/test-claude-managed-skills.sh tests/test-setup-scripts.sh tests/test-skillspector-utils.sh"
-bashunit_suites := "tests/setup_memory_workflow_*_test.sh"
-python_test_suites := "tests/test_memory_workflow.py tests/test_memory_workflow_hook_messages.py tests/test_mas_installation.py"
+test_suites := "tests/test-audit-packages.sh tests/test-claude-managed-skills.sh tests/test-setup-scripts.sh tests/test-skillspector-utils.sh"
+python_test_suites := "tests/test_mas_installation.py"
 pytest_suites := "tests/test_skillspector_utils.py"
 ts_plugin := "home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard"
 ts_plugins := "home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard"
@@ -13,7 +12,6 @@ ts_plugins := "home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard
 # Excluded from `test` (not confirmed isolated):
 #   tests/test-claude-settings-ledger.sh      executes mock-rendered scripts (run-template
 #                                             output) and does not sandbox HOME/PATH
-#   tests/test-bm1-contract.py                opt-in: needs an installed Basic Memory
 
 # List available recipes
 default:
@@ -96,7 +94,6 @@ fmt:
 test:
     @rc=0; \
     for t in {{ test_suites }}; do echo "== $t"; bash $t || rc=1; done; \
-    for t in {{ bashunit_suites }}; do echo "== $t"; bashunit $t || rc=1; done; \
     for t in {{ python_test_suites }}; do echo "== $t"; python3 $t || rc=1; done; \
     for t in {{ pytest_suites }}; do echo "== $t"; uv run --no-project --with pytest python -m pytest -q $t || rc=1; done; \
     exit $rc

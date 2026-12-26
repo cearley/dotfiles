@@ -92,6 +92,14 @@ function keyTouched(oldString: string, newString: string, keys: string[], parsed
   return oldNorm.length > 0 && managedNorm.includes(oldNorm);
 }
 
+async function managedFileReason($: EngineInterface, realPath: string, sourcePath: string | undefined): Promise<string> {
+  // For a file inside an archive external, source-path prints a path that doesn't exist.
+  if (sourcePath !== undefined && !(await $.fs.stat(sourcePath).catch(() => undefined))) {
+    return "This file is chezmoi-managed and comes from an external repo. Editing the deployed copy directly gets overwritten on the next chezmoi apply -- edit that repo, then update its pinned commit in the chezmoi source's .chezmoiexternal.toml.tmpl.";
+  }
+  return `This file is chezmoi-managed (tracked from ${sourcePath ?? `chezmoi source-path "${realPath}"`}). Editing the deployed copy directly gets silently overwritten or reasserted on the next chezmoi apply -- edit the source instead.`;
+}
+
 export async function checkManagedPath(
   $: EngineInterface,
   filePath: string,
@@ -117,10 +125,7 @@ export async function checkManagedPath(
   // with a plain create_/copy source, or miss a modify_ target not literally
   // named settings.json.
   if (sourcePath === undefined || !basename(sourcePath).startsWith('modify_')) {
-    return {
-      decision: 'deny',
-      reason: `This file is chezmoi-managed (tracked from ${sourcePath ?? `chezmoi source-path "${realPath}"`}). Editing the deployed copy directly gets silently overwritten or reasserted on the next chezmoi apply -- edit the source instead.`,
-    };
+    return { decision: 'deny', reason: await managedFileReason($, realPath, sourcePath) };
   }
 
   const editHint = `Edit ${dirname(sourcePath)}/.claude-settings.json (read by ${sourcePath}) instead, then chezmoi apply`;

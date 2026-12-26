@@ -40,6 +40,21 @@ test('Write to a managed non-settings file is denied', async ($, on) => {
   expect(result.decision).toBe('deny');
 });
 
+test('Write to a file from an external names the external, not a source path that does not exist', async ($, on) => {
+  const target = `${HOME}/.claude/skills/some-external/SKILL.md`;
+  const missing = `${SRC}/dot_claude/skills/SKILL.md`;
+  envMocks(on, { [target]: missing });
+  on('fs.stat', (_: unknown, e: { path: string }) =>
+    e.path === missing ? Promise.reject(new Error('not found')) : { value: { kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false, realPath: e.path } },
+  );
+
+  const result = await $.tool.check({ tool: 'Write', input: { file_path: target } });
+
+  expect(result.decision).toBe('deny');
+  expect(result.reason).toContain('.chezmoiexternal.toml.tmpl');
+  expect(result.reason).not.toContain(missing);
+});
+
 test('Write of a managed settings.json is always denied', async ($, on) => {
   const target = `${HOME}/.claude-work/settings.json`;
   // Real chezmoi returns the modify_ script as settings.json's source, not

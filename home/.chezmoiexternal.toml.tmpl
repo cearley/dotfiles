@@ -66,4 +66,15 @@ everything else here.
     stripComponents = 1
     refreshPeriod = "24h"
     url = "https://github.com/cearley/zsh-functions/archive/3fe6281cde63ee899f6dd9d6a3e192ade9678e9e.tar.gz"
+
+{{/* One repo, two skills. Hooks in enrolled projects call these paths, so don't rename them. */}}
+{{- range $skill := list "setup-memory-workflow" "bulk-update-memory-workflow" }}
+[".claude/skills/{{ $skill }}"]
+    type = "archive"
+    exact = true
+    stripComponents = 3
+    refreshPeriod = "168h"
+    include = ["*/skills/{{ $skill }}/**"]
+    url = "https://github.com/cearley/setup-memory-workflow/archive/8951e077448235457a51dc12f3478a9f199530c3.tar.gz"
+{{ end }}
 {{- end }}
