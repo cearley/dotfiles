@@ -222,6 +222,9 @@ packages:
           - name: basic-memory
             scope: user
             command: basic-memory mcp
+          - name: openspec
+            scope: user
+            command: npx openspec-mcp --with-dashboard
           skills: # Installed via `npx skills add <args> -g`
           # Retain these four capabilities; BM 1.x contract guidance lives in
           # docs/architecture/setup-memory-workflow.md (upstream examples may be stale).
