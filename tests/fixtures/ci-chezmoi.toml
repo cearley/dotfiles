@@ -12,7 +12,7 @@
     gh_pip_index = ""
     aws_secrets_manager_profile = "default"
     aws_secrets_manager_region = "us-east-1"
-    keepassxc_db = "~/.local/share/chezmoi/keepassxc.kdbx"
+    keepassxc_db = ""
     azure_devops_org = ""
     azure_devops_org_personal = ""
     # Empty: "core" packages always install regardless of tags, so this

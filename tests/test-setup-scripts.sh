@@ -213,6 +213,74 @@ check "bootstrap: Homebrew's folder is added to a short PATH" has "$out" ":/opt/
 out=$(STEP1=1 PATH="$hook/bin:/usr/bin:/bin" bash "$hook/pre/bootstrap" 2>&1) || true
 check "bootstrap: a failed first step skips the second" lacks "$out" "step 2"
 
+# --- first apply on a new Mac: scripts 24, 45, 86, shared-utils and the config template --------
+new_mac="$scratch/new-mac"
+stamps="$new_mac/.local/state/chezmoi-scripts"
+mkdir -p "$new_mac/bin" "$new_mac/.local/bin"
+data="(dict \"tags\" (list \"dev\") \"chezmoi\" (dict \"os\" \"darwin\" \"homeDir\" \"$new_mac\" \"sourceDir\" \"$REPO_ROOT/home\"))"
+printf '#!/bin/sh\n' >"$new_mac/.local/bin/only-in-local-bin"
+printf '#!/bin/sh\necho "Test MacBook Pro"\n' >"$new_mac/bin/scutil"
+# shellcheck disable=SC2016 # the stubs expand these
+printf '#!/bin/sh\ncat >/dev/null\nexit "$DOCKER_RC"\n' >"$new_mac/bin/docker"
+# shellcheck disable=SC2016
+printf '#!/bin/sh\nexit "$SUDO_RC"\n' >"$new_mac/bin/sudo"
+cp "$new_mac/.local/bin/only-in-local-bin" "$new_mac/bin/systemsetup"
+chmod +x "$new_mac"/bin/* "$new_mac"/.local/bin/*
+on_new_mac() { # <command...>
+    rc=0
+    out=$(HOME="$new_mac" PATH="$new_mac/bin:/usr/bin:/bin" "$@" 2>&1) || rc=$?
+}
+# shellcheck disable=SC2016
+on_new_mac bash -c 'source "$1"; require_tools only-in-local-bin' _ "$REPO_ROOT/home/scripts/shared-utils.sh"
+check "new Mac: tools in ~/.local/bin are found" test "$rc" -eq 0
+
+render "$data" ".chezmoiscripts/*-24-install-sdks.sh.tmpl" >"$scratch/sdk-script"
+on_new_mac bash "$scratch/sdk-script"
+check "new Mac: script 24 fails without SDKMAN" test "$rc" -ne 0
+mkdir -p "$new_mac/.sdkman/bin"
+# shellcheck disable=SC2016
+echo 'sdk() { echo "sdk $*"; }' >"$new_mac/.sdkman/bin/sdkman-init.sh"
+on_new_mac bash "$scratch/sdk-script"
+check "new Mac: script 24 finds SDKMAN installed after rendering" has "$rc $out" "sdk install"
+
+# Only the GHCR function of script 45 runs; the rest writes to the Keychain.
+render "$data" ".chezmoiscripts/*-45-setup-github-auth.sh.tmpl" |
+    sed -n '/^setup_ghcr_login() {/,/^}/p' >"$scratch/ghcr-fn"
+run_ghcr() {
+    rm -rf "$stamps"
+    # shellcheck disable=SC2016
+    DOCKER_RC="$1" on_new_mac bash -c 'set -euo pipefail; GH_PAT=x GITHUB_USERNAME=y
+        source "$1"; source "$2"; setup_ghcr_login; echo continued' _ "$REPO_ROOT/home/scripts/shared-utils.sh" "$scratch/ghcr-fn"
+}
+run_ghcr 1
+check "new Mac: a failed Docker login continues" has "$out" continued
+check "new Mac: a failed Docker login is retried" test -e "$stamps/github-auth-45.last-failure"
+run_ghcr 0
+check "new Mac: a working Docker login records no failure" test "$rc" -eq 0 -a ! -e "$stamps"
+
+PATH="$new_mac/bin:$PATH" render "$data" ".chezmoiscripts/*-86-setup-remote-login.sh.tmpl" >"$scratch/ssh-script"
+SUDO_RC=1 on_new_mac bash "$scratch/ssh-script"
+check "new Mac: a refused Remote Login continues and is retried" test "$rc" -eq 0 -a -e "$stamps/remote-login-86.last-failure"
+rm -rf "$stamps"
+SUDO_RC=0 on_new_mac bash "$scratch/ssh-script"
+check "new Mac: enabling Remote Login records no failure" has "$rc $out" "Remote Login enabled"
+
+render_config() { # <database path>
+    sed "s|keepassxc_db = .*|keepassxc_db = \"$1\"|" "$REPO_ROOT/tests/fixtures/ci-chezmoi.toml" >"$scratch/config.toml"
+    rc=0
+    out=$(chezmoi --config "$scratch/config.toml" --source "$REPO_ROOT" execute-template --init --no-tty \
+        <"$REPO_ROOT/home/.chezmoi.toml.tmpl" 2>&1) || rc=$?
+}
+# shellcheck disable=SC2088 # a literal ~ is the mistake being tested
+render_config "~/missing.kdbx"
+check "config: a wrong database path stops with a message" test "$rc" -ne 0
+check "config: the message names the path" has "$out" "No KeePassXC database at"
+render_config ""
+check "config: an empty path turns secrets off" has "$rc $out" "has_keepassxc_db = false"
+touch "$scratch/db.kdbx"
+render_config "$scratch/db.kdbx"
+check "config: an existing database turns secrets on" has "$rc $out" "has_keepassxc_db = true"
+
 echo "---"
 echo "$pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

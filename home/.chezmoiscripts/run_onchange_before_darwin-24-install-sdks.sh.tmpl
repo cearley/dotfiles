@@ -9,12 +9,13 @@ source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
 # Suspend nounset for the entire SDKMAN section; -e and pipefail remain active.
 set +u
 
-{{ if stat (joinPath .chezmoi.homeDir ".sdkman/bin/sdkman-init.sh") -}}
-if ! command_exists sdk; then
-  print_message "info" "Sourcing SDKMAN! initialization script..."
-  source "{{- .chezmoi.homeDir -}}/.sdkman/bin/sdkman-init.sh"
+# Checked here, not in the template: script 20 may install SDKMAN after this file is rendered.
+sdkman_init="$HOME/.sdkman/bin/sdkman-init.sh"
+if ! command_exists sdk && [[ -s "$sdkman_init" ]]; then
+    print_message "info" "Sourcing SDKMAN! initialization script..."
+    # shellcheck source=/dev/null
+    source "$sdkman_init"
 fi
-{{- end }}
 
 if ! require_tools sdk; then
     exit 1
@@ -30,7 +31,5 @@ sdk update
 sdk install {{ . }}
 {{ end -}}
 {{- end }}
-
 set -u
-
 {{ end -}}

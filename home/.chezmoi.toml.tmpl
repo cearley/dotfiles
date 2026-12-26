@@ -23,7 +23,11 @@
 
 {{- $aws_secrets_manager_profile := promptStringOnce . "aws_secrets_manager_profile" "AWS Secrets Manager profile name" "default" -}}
 {{- $aws_secrets_manager_region := promptStringOnce . "aws_secrets_manager_region" "AWS Secrets Manager region" "us-east-1" -}}
-{{- $keepassxc_db := promptStringOnce . "keepassxc_db" "keepassxc database (Absolute path - Can be provided later)" -}}
+{{- $keepassxc_db := promptStringOnce . "keepassxc_db" "KeePassXC database (full path starting with /, or leave empty to skip secrets)" -}}
+{{- /* A missing file would otherwise turn off every secret without an error. */ -}}
+{{- if and (ne $keepassxc_db "") (not (stat $keepassxc_db)) -}}
+{{-   fail (printf "No KeePassXC database at %q. Use the full path, not ~, or leave it empty. To be asked again: chezmoi init --prompt" $keepassxc_db) -}}
+{{- end -}}
 
 {{- $tag_choices := list "ai" "datascience" "dev" "mobile" "personal" "school" "work" -}}
 {{- $tags := promptMultichoiceOnce . "tags" "list of tags for this machine (e.g., ai, mobile, work)"
@@ -82,7 +86,7 @@ gh_nuget_source = {{ $gh_nuget_source | quote }}
 gh_maven_repository = {{ $gh_maven_repository | quote }}
 gh_pip_index = {{ $gh_pip_index | quote }}
 keepassxc_db = {{ $keepassxc_db | quote }}
-has_keepassxc_db = {{ if and (ne $keepassxc_db "") (stat $keepassxc_db) }}true{{ else }}false{{ end }}
+has_keepassxc_db = {{ if ne $keepassxc_db "" }}true{{ else }}false{{ end }}
 microsoft_email = {{ $microsoft_email | quote }}
 tags = {{ $tags | toToml }}
 tag_choices = {{ $tag_choices | toToml }}

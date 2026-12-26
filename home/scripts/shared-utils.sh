@@ -2,6 +2,10 @@
 # Shared utility functions for chezmoi scripts
 # Source this file in your scripts with: source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
 
+# uv, claude and codex install here. On a new Mac's first apply the folder isn't on PATH yet, so
+# later scripts couldn't find them. Last, so it doesn't change which copy of a tool is used.
+export PATH="$PATH:$HOME/.local/bin"
+
 # Print messages with consistent formatting and optional emoji support
 # Messages are sent to stderr by default to avoid interfering with function return values
 print_message() {
