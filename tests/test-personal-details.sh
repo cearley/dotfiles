@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Behaviour tests for tests/lint-personal-details, run through .githooks/pre-commit.
+# Commits only in a scratch repo, with fake `chezmoi` and `sops` commands supplying made-up settings.
+#
+# Usage: tests/test-personal-details.sh
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+pass=0
+fail=0
+check() { # <name> <command...>
+    if "${@:2}"; then
+        pass=$((pass + 1))
+        echo "PASS  $1"
+    else
+        fail=$((fail + 1))
+        echo "FAIL  $1"
+    fi
+}
+has() { grep -qF -- "$2" <<<"$1"; }
+lacks() { ! has "$1" "$2"; }
+
+mkdir -p "$scratch/home" "$scratch/bin" "$scratch/repo/tests"
+cat >"$scratch/bin/chezmoi" <<'JSON'
+#!/bin/sh
+echo '{"fullname":"Pat Doe","gh_username":"patdoe","gh_packages_owner":"patdoe","work_org_display_name":"Initech","azure_acr_registries":"acrone, acrtwo","azure_devops_org":"","tags":["work"]}'
+JSON
+chmod +x "$scratch/bin/chezmoi"
+export HOME="$scratch/home" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PATH="$scratch/bin:$PATH"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+unset ALLOW_PERSONAL_DETAILS
+
+# In two parts, so this file doesn't trip the check itself.
+email="pat@""doe-family.net"
+
+repo="$scratch/repo"
+git init -q "$repo"
+cp -R "$REPO_ROOT/.githooks" "$repo/"
+cp "$REPO_ROOT/tests/lint-personal-details" "$repo/tests/"
+printf '# comment\nHooli\noes.\n' >"$repo/.private-names.sops"
+printf '#!/bin/sh\nexec cat "$2"\n' >"$scratch/bin/sops"
+chmod +x "$scratch/bin/sops"
+git -C "$repo" config core.hooksPath .githooks
+
+try_commit() { # <file> <content>
+    printf '%s\n' "$2" >"$repo/$1"
+    git -C "$repo" add "$1"
+    rc=0
+    out=$(git -C "$repo" commit -m "${3:-test}" 2>&1) || rc=$?
+}
+
+try_commit notes.md "first
+contact $email"
+check "an email address is blocked" test "$rc" -ne 0
+check "its file and line are shown" has "$out" "notes.md:2: email address"
+check "the address isn't printed" lacks "$out" "$email"
+ALLOW_PERSONAL_DETAILS=1 try_commit notes.md "contact $email"
+check "the owner can allow it" test "$rc" -eq 0
+try_commit notes.md "contact $email
+another line"
+check "a line that was already there is ignored" test "$rc" -eq 0
+try_commit notes.md "removed"
+check "removing an address works" test "$rc" -eq 0
+try_commit notes.md "git@github.com me@example.com 1+x@users.noreply.github.com noreply@anthropic.com checkout@v4.2.1"
+check "placeholder and noreply addresses work" test "$rc" -eq 0
+
+try_commit notes.md "we work at INITECH"
+check "a private setting is blocked in any case" has "$rc $out" "1 notes.md:1: work_org_display_name"
+try_commit notes.md "push to acrtwo.azurecr.io"
+check "each comma-separated value counts" has "$out" "notes.md:1: azure_acr_registries"
+try_commit notes.md "github.com/patdoe"
+check "a value that is also public works" test "$rc" -eq 0
+try_commit initech.md "nothing"
+check "a file name is checked" has "$rc $out" "1 initech.md:0: work_org_display_name"
+git -C "$repo" rm -qf initech.md
+
+try_commit notes.md "a hooli-portal"
+check "a listed name is blocked" has "$rc $out" "1 notes.md:1: private name"
+try_commit notes.md "it does. follows."
+check "a listed name inside a word works" test "$rc" -eq 0
+try_commit notes.md "message test" "Fix it for Hooli"
+check "a commit message is checked" has "$rc $out" "1 commit message:1: private name"
+mv "$repo/.private-names.sops" "$scratch/names"
+try_commit notes.md "no list"
+check "a missing list blocks the commit" has "$rc $out" "can't read .private-names.sops"
+mv "$scratch/names" "$repo/.private-names.sops"
+
+printf '#!/bin/sh\nexit 1\n' >"$scratch/bin/chezmoi"
+try_commit notes.md "nothing private"
+check "unreadable settings block the commit" has "$rc $out" "can't read chezmoi's settings"
+
+echo "---"
+echo "$pass passed, $fail failed"
+[[ "$fail" -eq 0 ]]

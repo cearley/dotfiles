@@ -1,0 +1,7 @@
+{
+  "skillOverrides": {
+    "audit-skills": "off",
+    "keep": "off"
+  },
+  "_chezmoiManaged": "{\"skillOverrides\":{\"audit-skills\":\"off\",\"keep\":\"off\"}}"
+}

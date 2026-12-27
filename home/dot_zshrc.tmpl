@@ -1,0 +1,237 @@
+# Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
+# Initialization code that may require console input (password prompts, [y/n]
+# confirmations, etc.) must go above this block; everything else may go below.
+if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+  source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+fi
+
+# Path to your oh-my-zsh installation.
+export ZSH="$HOME/.oh-my-zsh"
+
+ZSH_THEME="powerlevel10k/powerlevel10k"
+
+# NOTE: Auto updates will cause the ~/.oh-my-zsh directory to drift out
+# of sync with chezmoi's source state. To update Oh My Zsh and its plugins,
+# refresh the downloaded archives.
+zstyle ':omz:update' mode disabled  # disable automatic updates
+
+{{- $settings := includeTemplate "machine-settings" . | fromJson -}}
+{{- $claudeDefault := default "" (index $settings "claude_default") }}
+{{- if $claudeDefault }}
+export CLAUDE_CONFIG_DIR="$HOME/.{{ $claudeDefault }}"
+{{- end }}
+
+plugins=(
+    aws
+    direnv
+    fast-syntax-highlighting
+    fzf
+    git
+    zsh-autosuggestions
+    zsh-claude-env
+    #zsh-defer # Powerlevel10k handles defered loading itself
+)
+
+source "$ZSH"/oh-my-zsh.sh
+
+# User configuration
+
+export PATH="$PATH:{{- .chezmoi.homeDir -}}/bin"
+
+# ccenv - CLAUDE_CONFIG_DIR profile manager (https://github.com/cearley/zsh-claude-env)
+export PATH="{{ .chezmoi.homeDir }}/.oh-my-zsh/custom/plugins/zsh-claude-env/bin:$PATH"
+command -v ccenv >/dev/null 2>&1 && eval "$(ccenv init -)"
+
+{{ if stat (joinPath .chezmoi.homeDir ".zsh_secrets") -}}
+# Source your secrets file.
+source "$HOME"/.zsh_secrets
+{{- end }}
+
+# Preferred editor for local and remote sessions
+if [[ -n $SSH_CONNECTION ]]; then
+  export EDITOR='vim'
+else
+  export EDITOR='nvim'
+fi
+
+# Compilation flags
+export ARCHFLAGS="-arch $(uname -m)"
+
+{{ if has "ai" .tags -}}
+# hcom https://github.com/aannoo/hcom — shadows agent binaries, TTY-gated:
+# `hcom <tool>` always prints a title-escape + "Starting <tool>..." preamble
+# before the real binary runs, corrupting scripted output (e.g. `claude -p
+# --output-format stream-json`). `-o interactive` alone is true with no TTY
+# (e.g. a sourced-for-PATH shell), hence -t 0/-t 1. No recursion: hcom runs
+# it from a plain bash script, not our zsh function. Opt-in: hclaude/hcodex/
+# hgemini go through hcom; bare claude/codex/gemini run the real binary.
+_hcom_shadow() {
+    local tool=$1
+    shift
+    if [[ -t 0 && -t 1 ]]; then
+        hcom "$tool" "$@"
+    else
+        command "$tool" "$@"
+    fi
+}
+hclaude() { if (( $+functions[_hcom_shadow] )); then _hcom_shadow claude "$@"; else command claude "$@"; fi }
+hcodex() { if (( $+functions[_hcom_shadow] )); then _hcom_shadow codex "$@"; else command codex "$@"; fi }
+hgemini() { if (( $+functions[_hcom_shadow] )); then _hcom_shadow gemini "$@"; else command gemini "$@"; fi }
+# cmux's own native agent launchers (`omc`, `claude-teams`, `codex-teams`,
+# `omo`, `omx`) bypass hclaude()/hcodex() above, so hcom's hooks (active only
+# "with hcom in front"; no passive watcher like SpecStory) never activate —
+# remind to run `hcom start`. Plain `cmux` panes are normal interactive
+# shells, so hclaude()/hcodex()/hgemini() above apply as usual there.
+cmux() {
+    case $1 in
+        omc|claude-teams|codex-teams|omo|omx)
+            print -P '%F{yellow}cmux '"$1"' bypasses hcom — hooks are not active there. Inside the session, prompt:%f'
+            print '  run this command: hcom start'
+            ;;
+    esac
+    command cmux "$@"
+}
+# OpenSpecUI
+alias openspecui='npx openspecui@latest'
+{{- end }}
+
+# lsd - A modern replacement for ls command with lots of features and better defaults
+alias ls='lsd'
+alias l='ls -l'
+alias la='ls -a'
+alias lla='ls -la'
+alias lt='ls --tree'
+
+{{ if has "dev" .tags -}}
+
+# AWS cli for use with LocalStack. (See https://github.com/localstack/awscli-local#alternative.)
+alias awslocal="AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=${DEFAULT_REGION:-$AWS_DEFAULT_REGION} aws --endpoint-url=http://${LOCALSTACK_HOST:-localhost}:4566"
+alias dotnet64=/usr/local/share/dotnet/x64/dotnet
+
+[ -f "$HOME/.cargo/env" ] && source "$HOME/.cargo/env"
+
+# Enable frum - Ruby version manager written in Rust https://github.com/TaKO8Ki/frum
+command -v frum >/dev/null 2>&1 && eval "$(frum init)"
+
+# Liquibase - Database schema change management tool
+export LIQUIBASE_HOME=/opt/homebrew/opt/liquibase/libexec
+export PATH="$LIQUIBASE_HOME:$PATH"
+
+{{- end }}
+
+{{ if has "datascience" .tags -}}
+
+# >>> conda initialize >>>
+# !! Contents within this block are managed by 'conda init' !!
+__conda_setup="$('/opt/homebrew/Caskroom/miniforge/base/bin/conda' 'shell.zsh' 'hook' 2> /dev/null)"
+if [ $? -eq 0 ]; then
+    eval "$__conda_setup"
+else
+    if [ -f "/opt/homebrew/Caskroom/miniforge/base/etc/profile.d/conda.sh" ]; then
+        . "/opt/homebrew/Caskroom/miniforge/base/etc/profile.d/conda.sh"
+    else
+        export PATH="/opt/homebrew/Caskroom/miniforge/base/bin:$PATH"
+    fi
+fi
+unset __conda_setup
+# <<< conda initialize <<<
+
+{{- end }}
+
+# Load NVM, but instead of synchronously (which can add 200-500ms to startup),
+# define a lazy-loading function that only initializes NVM when first used
+export NVM_DIR="$HOME/.nvm"
+nvm() {
+    # Remove the lazy-loading function definition
+    unset -f nvm
+    # Load NVM properly when first called
+    [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+    [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"
+    # Execute the original nvm command with all arguments
+    nvm "$@"
+}
+
+# To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
+[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+
+{{ if has "ai" .tags -}}
+# OPENSPEC:START
+# OpenSpec shell completions configuration
+fpath=("{{ .chezmoi.homeDir }}/.oh-my-zsh/custom/completions" $fpath)
+autoload -Uz compinit
+compinit
+# OPENSPEC:END
+
+# LLM-based command suggestions for zsh
+if [ -f "{{ .chezmoi.homeDir }}/.local/share/zsh-llm-suggestions/zsh-llm-suggestions.zsh" ]; then
+    source "{{ .chezmoi.homeDir }}/.local/share/zsh-llm-suggestions/zsh-llm-suggestions.zsh"
+    # zsh-llm-suggestions key bindings
+    bindkey '^o' zsh_llm_suggestions_openai
+    bindkey '^xo' zsh_llm_suggestions_openai_explain
+    bindkey '^p' zsh_llm_suggestions_github_copilot
+    bindkey '^xp' zsh_llm_suggestions_github_copilot_explain
+fi
+
+# Added by LM Studio CLI (lms)
+export PATH="$PATH:{{- .chezmoi.homeDir -}}/.lmstudio/bin"
+
+# oMLX: CLI shim path begin
+case ":$PATH:" in
+  *":$HOME/.omlx/bin:"*) ;;
+  *) export PATH="$HOME/.omlx/bin:$PATH" ;;
+esac
+# oMLX: CLI shim path end
+{{- end }}
+
+# ------------------------------------------------------------------------------
+# Astral.sh uv - Python package manager
+# ------------------------------------------------------------------------------
+[ -f "$HOME/.local/bin/env" ] && . "$HOME/.local/bin/env"
+
+# ------------------------------------------------------------------------------
+# Wasmtime - WebAssembly runtime
+# ------------------------------------------------------------------------------
+export WASMTIME_HOME="$HOME/.wasmtime"
+export PATH="$WASMTIME_HOME/bin:$PATH"
+
+# ------------------------------------------------------------------------------
+# Shell integrations for Homebrew-installed packages
+# ------------------------------------------------------------------------------
+
+# zoxide - A smarter cd command (lightweight, safe to load immediately)
+command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh)"
+
+# bun completions
+[ -s "{{- .chezmoi.homeDir -}}/.bun/_bun" ] && source "{{- .chezmoi.homeDir -}}/.bun/_bun"
+
+# bun
+export BUN_INSTALL="$HOME/.bun"
+export PATH="$BUN_INSTALL/bin:$PATH"
+
+# ------------------------------------------------------------------------------
+# Performance-optimized deferred initialization
+# ------------------------------------------------------------------------------
+# Heavy shell integrations are deferred to improve startup time by 100-300ms
+# This function runs after the prompt is displayed using zsh-defer plugin
+_defer_shell_integrations() {
+    # atuin - Magical shell history (can be slow to initialize)
+    eval "$(atuin init zsh)" 2>/dev/null
+
+    # uv shell completions (Python package manager)
+    eval "$(uv generate-shell-completion zsh)" 2>/dev/null
+    eval "$(uvx --generate-shell-completion zsh)" 2>/dev/null
+}
+
+# Schedule deferred initialization to run after prompt display
+# Requires zsh-defer plugin (added to Oh My Zsh plugins above)
+if command -v zsh-defer >/dev/null 2>&1; then
+    zsh-defer _defer_shell_integrations
+else
+    _defer_shell_integrations
+fi
+
+{{ if has "dev" .tags -}}
+#THIS MUST BE AT THE END OF THE FILE FOR SDKMAN TO WORK!!!
+export SDKMAN_DIR="{{- .chezmoi.homeDir -}}/.sdkman"
+[[ -s "{{- .chezmoi.homeDir -}}/.sdkman/bin/sdkman-init.sh" ]] && source "{{- .chezmoi.homeDir -}}/.sdkman/bin/sdkman-init.sh"
+{{- end }}

@@ -1,0 +1,7 @@
+# SOPS recipients. Keep each rule to one exact file (see openspec/specs/sops-age-encryption/).
+keys:
+  - &dotfiles_pilot age1xn4g43p4hpmvplqgzsn8tvrl48nv24vrqzksunum68v36ktlguusp6x6z8
+
+creation_rules:
+  - path_regex: ^\.private-names\.sops$
+    age: *dotfiles_pilot

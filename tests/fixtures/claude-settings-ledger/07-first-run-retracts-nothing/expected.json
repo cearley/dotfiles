@@ -1,0 +1,12 @@
+{
+  "skillOverrides": {
+    "stale": "off"
+  },
+  "permissions": {
+    "allow": [
+      "Z",
+      "A"
+    ]
+  },
+  "_chezmoiManaged": "{\"permissions\":{\"allow\":[\"A\"]}}"
+}

@@ -1,0 +1,137 @@
+{
+  "name": "{{ includeTemplate "local-marketplace-name" . }}",
+  "description": "Personal catalog of MCP servers, skills, and plugins for per-project opt-in install, curated from this dotfiles repo.",
+  "owner": {
+    "name": {{ .fullname | quote }},
+    "email": {{ .gh_commit_email | quote }},
+    "url": "https://github.com/cearley/dotfiles"
+  },
+  "plugins": [
+    {
+      "name": "aws-local-dev",
+      "source": "./plugins/aws-local-dev",
+      "description": "Registers the LocalStack MCP server (@localstack/localstack-mcp-server) for projects doing local AWS cloud development."
+    },
+    {
+      "name": "browser-tools",
+      "source": "./plugins/browser-tools",
+      "description": "Registers the Playwright (@playwright/mcp) and Safari (safari-mcp) MCP servers for projects doing browser automation or testing."
+    },
+    {
+      "name": "openspec-dashboard",
+      "source": "./plugins/openspec-dashboard",
+      "description": "Registers the OpenSpec MCP server (openspec-mcp, with --with-dashboard) for projects using OpenSpec's spec-driven workflow."
+    },
+    {
+      "name": "serena",
+      "source": "./plugins/serena",
+      "description": "Registers the Serena MCP server (oraios/serena) for projects wanting semantic code analysis and LSP-based IDE assistance."
+    },
+    {
+      "name": "fast-filesystem",
+      "source": "./plugins/fast-filesystem",
+      "description": "Registers the fast-filesystem MCP server (fast-filesystem-mcp) for projects wanting faster batch/bulk filesystem operations."
+    },
+    {
+      "name": "neverthrow-patterns",
+      "source": "./plugins/neverthrow-patterns",
+      "description": "Enforces neverthrow Result/ResultAsync best practices while writing or editing TypeScript. Opt in per-project for repos that actually use neverthrow."
+    },
+    {
+      "name": "chezmoi-tooling-guard",
+      "source": "./plugins/chezmoi-tooling-guard",
+      "description": "Denies direct edits to chezmoi-managed Claude Code tooling files, pointing at the real source instead. Installed machine-wide via packages.yaml's global plugins list, not opt-in per project -- see claude-tooling.md."
+    },
+    {
+      "name": "home-repo",
+      "description": "Makes any repo a home repo: a .claude/home.json manifest names the repos it coordinates, and /home opens them as hc sub-agents, Herdr spaces or added directories. Installed machine-wide via packages.yaml's global plugins list, so its child role loads in every repo session. Authored and owned by the separate home-repo project; this entry only drives installation. From cearley/home-repo.",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/cearley/home-repo.git",
+        "sha": "4b2ab4353ecf0b732b273712a6f2aca51fe13901"
+      }
+    },
+    {
+      "name": "ccenv-profile-guard",
+      "description": "Asks before a tool call crosses a ccenv-managed Claude Code profile boundary. Installed machine-wide via packages.yaml's global plugins list, not opt-in per project. Authored and owned by the separate zsh-claude-env project; this entry only drives installation. From cearley/zsh-claude-env.",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/cearley/zsh-claude-env.git",
+        "path": "mods/ccenv-profile-guard",
+        "ref": "main",
+        "sha": "6b61c48f1b8ede4ebf6e494302cd64c56d3fc86b"
+      }
+    },
+    {
+      "name": "code-quality",
+      "description": "Clean Code, refactoring patterns, clean architecture, software design philosophy, and pragmatic programming skills from wondelai/skills.",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/wondelai/skills.git",
+        "sha": "c172996495bed0fcd26896a9416b2093fd7073f0"
+      },
+      "skills": [
+        "./clean-code",
+        "./refactoring-patterns",
+        "./clean-architecture",
+        "./software-design-philosophy",
+        "./pragmatic-programmer",
+        "./improve-code-quality"
+      ]
+    },
+    {
+      "name": "systems-design",
+      "description": "Domain-driven design, designing data-intensive applications, and system design skills from wondelai/skills.",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/wondelai/skills.git",
+        "sha": "c172996495bed0fcd26896a9416b2093fd7073f0"
+      },
+      "skills": [
+        "./domain-driven-design",
+        "./ddia-systems",
+        "./system-design"
+      ]
+    },
+    {
+      "name": "atlassian",
+      "description": "Connect to Atlassian products including Jira and Confluence. Search and create issues, access documentation, manage sprints, and integrate your development workflow with Atlassian's collaboration tools. MCP server and skills from atlassian/atlassian-mcp-server.",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/atlassian/atlassian-mcp-server.git",
+        "sha": "94a30436435fb526a29f820f5f46250870eb75a0"
+      }
+    },
+    {
+      "name": "aws-core",
+      "description": "Build, deploy, and operate applications on AWS. Skills to author infrastructure-as-code, use core services, and complete common tasks. From aws/agent-toolkit-for-aws.",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/aws/agent-toolkit-for-aws.git",
+        "path": "plugins/aws-core",
+        "ref": "main",
+        "sha": "e2588f4b494416e68c5a991e51b21c2d99038de3"
+      }
+    },
+    {
+      "name": "cloudflare",
+      "description": "Skills for the Cloudflare developer platform: Workers, Durable Objects, Agents SDK, MCP servers, Wrangler CLI, and web performance. From cloudflare/skills.",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/cloudflare/skills.git",
+        "sha": "f96bff754e428838818017f75817f0f9428acd48"
+      }
+    },
+    {
+      "name": "rust-analyzer-lsp",
+      "description": "Rust language server for code intelligence and analysis. Catalogued here (opt-in per project) instead of packages.yaml's global plugin list, since it's only needed on machines/personas doing Rust work. From anthropics/claude-plugins-official.",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/anthropics/claude-plugins-official.git",
+        "path": "plugins/rust-analyzer-lsp",
+        "ref": "main",
+        "sha": "a7ba5b93db0c7c8d17f3f1d25853adca79598a1a"
+      }
+    }
+  ]
+}

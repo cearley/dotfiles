@@ -1,0 +1,20 @@
+{{- /* run_once, not periodic: a one-time OS install that needs sudo and never goes stale. */ -}}
+{{- if and (eq .chezmoi.os "darwin") (eq .chezmoi.arch "arm64") -}}
+#!/bin/bash
+
+source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+
+if /usr/bin/pgrep oahd >/dev/null 2>&1; then
+    print_message "skip" "Skipping Rosetta installation: Rosetta is already installed"
+    exit 0
+fi
+
+print_message "info" "Installing Rosetta on Apple Silicon Mac..."
+
+if ! sudo softwareupdate --install-rosetta --agree-to-license; then
+    print_message "error" "Rosetta installation failed"
+    exit 1
+fi
+
+print_message "success" "Rosetta installation completed successfully"
+{{- end }}

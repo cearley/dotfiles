@@ -1,0 +1,20 @@
+{{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
+# skillspector-exclude.txt — shared skip-list read by both on-demand skillspector scan
+# tools (scan-claude-plugin-skills matches by suffix against a plugin id's "@<marketplace>"
+# tail; scan-claude-plugin-marketplaces matches by exact spec). One entry per line,
+# "#"-comments allowed, blank lines ignored — same convention as tests/lint-shell-exclude.txt.
+#
+# Rendered by chezmoi from {{ .chezmoi.sourceDir }}/dot_local/lib/skillspector-exclude.txt.tmpl —
+# edit the source template, then `chezmoi apply`.
+
+# This repo's own local marketplace: already scanned, from source, by darwin-36-5.
+@{{ includeTemplate "local-marketplace-name" . }}
+{{ .chezmoi.homeDir }}/.local/share/claude-plugins
+
+# Anthropic first-party marketplaces: different trust tier, near-zero signal, not worth
+# the runtime.
+@claude-plugins-official
+@anthropic-plugin-directory
+anthropics/skills
+anthropics/claude-plugins-official
+{{ end -}}

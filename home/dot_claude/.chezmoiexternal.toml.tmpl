@@ -1,0 +1,44 @@
+{{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
+{{- $modFile := dict "type" "file" "refreshPeriod" "168h" -}}
+{{- $modBase := "https://raw.githubusercontent.com/davila7/claude-code-templates/9b6d5eb86b62f91ef6498227b127d091f2a3b712/cli-tool/components/mods/productivity/jev-model-router" -}}
+
+# jev-model-router: chezmoi vendors these files and the non-secret
+# pluginConfigs["jev-model-router@skills-dir"].options in each profile's
+# .claude-settings.json, but NOT its API key (never chezmoi-managed — see
+# openspec/specs/claude-function-hooks-mods "A mod's secret credentials are
+# never chezmoi-managed"). After `chezmoi apply` on a new machine or profile,
+# run once per profile to get real Jev routing instead of the built-in
+# classifier fallback:
+#   /plugin configure jev-model-router@skills-dir
+#   /reload-plugins
+# The pluginConfigs key MUST be the full loaded id ("<name>@skills-dir"),
+# not the bare mod name — Claude Code silently ignores options declared
+# under the bare name (see design.md's 2026-09-26 correction).
+#
+# $modBase is pinned to a commit SHA, not "main" — this is executable content
+# (hooks run on every tool call), so an upstream compromise or breaking
+# change must not land via a plain `chezmoi apply`. See
+# openspec/specs/external-dependency-pinning/ for the requirement and the
+# update procedure (resolve the new HEAD SHA with `git ls-remote
+# https://github.com/davila7/claude-code-templates.git main`, then replace
+# the SHA segment in $modBase above).
+# The pinned commit requires Claude Code >= 2.1.287 (mods load by default;
+# no CLAUDE_CODE_ENABLE_FUNCTION_HOOKS needed) — re-check the upstream
+# README's requirements line whenever the SHA moves.
+
+["skills/jev-model-router/.claude-plugin/plugin.json"]
+    {{- toToml $modFile | nindent 4 }}
+    url = "{{ $modBase }}/.claude-plugin/plugin.json"
+
+["skills/jev-model-router/hooks/hooks.json"]
+    {{- toToml $modFile | nindent 4 }}
+    url = "{{ $modBase }}/hooks/hooks.json"
+
+["skills/jev-model-router/hooks/jev-model-router.ts"]
+    {{- toToml $modFile | nindent 4 }}
+    url = "{{ $modBase }}/hooks/jev-model-router.ts"
+
+["skills/jev-model-router/hooks/policy.ts"]
+    {{- toToml $modFile | nindent 4 }}
+    url = "{{ $modBase }}/hooks/policy.ts"
+{{- end }}

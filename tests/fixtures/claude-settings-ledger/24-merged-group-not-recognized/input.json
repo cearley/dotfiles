@@ -1,0 +1,20 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "check-claude-overrides --session-start"
+          },
+          {
+            "type": "command",
+            "command": "bd prime"
+          }
+        ]
+      }
+    ]
+  },
+  "_chezmoiManaged": "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"command\":\"check-claude-overrides --session-start\",\"type\":\"command\"}],\"matcher\":\"\"}]}}"
+}

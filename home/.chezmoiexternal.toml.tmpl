@@ -1,0 +1,80 @@
+{{- if eq .chezmoi.os "darwin" }}
+{{- $zshPlugin := dict "type" "archive" "exact" true "stripComponents" 1 "refreshPeriod" "168h" -}}
+
+{{/*
+Executable externals are pinned by design: every archive URL below names a
+commit SHA, never a mutable branch (master/main), so an upstream compromise
+or breaking change cannot land via a plain `chezmoi apply` — bumping a pin is
+a deliberate, reviewed edit to this file. See
+openspec/specs/external-dependency-pinning/ for the full requirement and the
+update procedure (resolve the new HEAD SHA with `git ls-remote <url>
+<branch>`, then replace the SHA segment in the tarball URL below).
+chezmoi's `git-repo` external type has no ref/commit-pinning attribute (only
+`clone.args`/`pull.args`, and a periodic `git pull` on refreshPeriod would
+fast-forward past any checkout pin anyway), so the three repos that would
+otherwise be `git-repo` externals (zsh-llm-suggestions, freshbooks-mcp-server,
+zsh-functions) are vendored as pinned `archive` tarballs instead, same as
+everything else here.
+*/}}
+[".oh-my-zsh"]
+    {{- toToml $zshPlugin | nindent 4 }}
+    url = "https://github.com/ohmyzsh/ohmyzsh/archive/83a0ec79ee3b1f64c6ae2e80dcb1fb27a55e5952.tar.gz"
+
+[".oh-my-zsh/custom/plugins/fast-syntax-highlighting"]
+    {{- toToml $zshPlugin | nindent 4 }}
+    url = "https://github.com/zdharma-continuum/fast-syntax-highlighting/archive/4672ad5dd9ad68a7effc1476d65afb7c584ce2b3.tar.gz"
+
+[".oh-my-zsh/custom/plugins/zsh-autocomplete"]
+    {{- toToml $zshPlugin | nindent 4 }}
+    url = "https://github.com/marlonrichert/zsh-autocomplete/archive/77706d4cf24866bf62b865d97e9ef7d8bc38bd6e.tar.gz"
+
+[".oh-my-zsh/custom/plugins/zsh-autosuggestions"]
+    {{- toToml $zshPlugin | nindent 4 }}
+    url = "https://github.com/zsh-users/zsh-autosuggestions/archive/85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5.tar.gz"
+
+[".oh-my-zsh/custom/plugins/zsh-claude-env"]
+    {{- toToml $zshPlugin | nindent 4 }}
+    url = "https://github.com/cearley/zsh-claude-env/archive/41b114c220dd2656e55980d611c37a5566cb4572.tar.gz"
+
+[".oh-my-zsh/custom/plugins/zsh-defer"]
+    {{- toToml $zshPlugin | nindent 4 }}
+    url = "https://github.com/romkatv/zsh-defer/archive/53a26e287fbbe2dcebb3aa1801546c6de32416fa.tar.gz"
+
+[".oh-my-zsh/custom/themes/powerlevel10k"]
+    {{- toToml $zshPlugin | nindent 4 }}
+    url = "https://github.com/romkatv/powerlevel10k/archive/d05a1b00f9a61f9578bf9dc19b8451942dde8734.tar.gz"
+
+{{ if and (has "ai" .tags) (has "dev" .tags) -}}
+[".local/share/zsh-llm-suggestions"]
+    type = "archive"
+    exact = true
+    stripComponents = 1
+    refreshPeriod = "24h"
+    url = "https://github.com/cearley/zsh-llm-suggestions/archive/8f5c1435a824e85bd1376ddc9d4c1d09c2e3d023.tar.gz"
+
+[".local/share/freshbooks-mcp-server"]
+    type = "archive"
+    exact = true
+    stripComponents = 1
+    refreshPeriod = "720h"
+    url = "https://github.com/bitovi/freshbooks-mcp-server/archive/a111a76fef66b2899f4a051b9f604c6dc7c45a98.tar.gz"
+{{- end }}
+
+[".local/share/zsh-functions"]
+    type = "archive"
+    exact = true
+    stripComponents = 1
+    refreshPeriod = "24h"
+    url = "https://github.com/cearley/zsh-functions/archive/875d5395d6abb5188b8f010c187431f6d9499259.tar.gz"
+
+{{/* One repo, two skills. Hooks in enrolled projects call these paths, so don't rename them. */}}
+{{- range $skill := list "setup-memory-workflow" "bulk-update-memory-workflow" }}
+[".claude/skills/{{ $skill }}"]
+    type = "archive"
+    exact = true
+    stripComponents = 3
+    refreshPeriod = "168h"
+    include = ["*/skills/{{ $skill }}/**"]
+    url = "https://github.com/cearley/setup-memory-workflow/archive/8951e077448235457a51dc12f3478a9f199530c3.tar.gz"
+{{ end }}
+{{- end }}

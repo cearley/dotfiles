@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "PreCompact": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "session-topic-capture PreCompact"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "check-claude-overrides --session-start"
+          }
+        ]
+      }
+    ]
+  },
+  "_chezmoiManaged": "{\"hooks\":{\"PreCompact\":[{\"hooks\":[{\"command\":\"session-topic-capture PreCompact\",\"type\":\"command\"}],\"matcher\":\"\"}],\"SessionStart\":[{\"hooks\":[{\"command\":\"check-claude-overrides --session-start\",\"type\":\"command\"}],\"matcher\":\"\"}]}}"
+}

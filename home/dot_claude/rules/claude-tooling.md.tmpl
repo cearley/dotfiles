@@ -1,0 +1,85 @@
+---
+paths:
+{{- range includeTemplate "claude-tooling-rule-paths" . | fromJson }}
+  - "{{ . }}"
+{{- end }}
+---
+
+{{- $sourceDir := .chezmoi.sourceDir }}
+{{- $repoRoot := trimSuffix "/home" $sourceDir }}
+{{- $localMarketplaceName := includeTemplate "local-marketplace-name" . }}
+{{- $notSharedCategories := includeTemplate "claude-profile-not-shared-categories" . | fromJson }}
+{{- $notSharedLabeled := list }}
+{{- range $notSharedCategories }}{{ if eq . "projects/" }}{{ $notSharedLabeled = append $notSharedLabeled "session history (`projects/`)" }}{{ else }}{{ $notSharedLabeled = append $notSharedLabeled (printf "`%s`" .) }}{{ end }}{{ end }}
+# Claude Code Tooling in the chezmoi Dotfiles Repo
+
+This machine's Claude Code skills, MCP servers, plugins, settings, and global preferences are
+managed by the chezmoi dotfiles repo at `{{ $repoRoot }}` (source tree at `{{ $sourceDir }}`) —
+regardless of which project you're currently in, that's where an edit belongs. Global
+preferences are the rule `rules/global-preferences.md`; when one needs to change, edit
+`{{ $sourceDir }}/dot_claude/rules/global-preferences.md.tmpl`, not any profile's `CLAUDE.md`.
+This machine may run multiple named Claude Code profiles besides the unnamed default, each with
+its own `CLAUDE_CONFIG_DIR` — resolve it explicitly as `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`
+rather than assuming a bare `~/.claude/` path. In commands you run, when `CLAUDE_CONFIG_DIR` is
+set, use it bare (`"$CLAUDE_CONFIG_DIR/settings.json"`), with no `:-$HOME/.claude` default and
+no literal `~/.claude`, `~/.claude.json`, or `~/.claude/local` paths: they name the default
+profile, and `ccenv-profile-guard` prompts on them as a cross-profile access even when the
+command only reads. Never fall back to another
+profile's file when the active profile's file is missing — report it as absent, because a
+silent fallback makes every later check read the wrong profile.
+
+## Skills, MCP Servers, and Plugins
+
+- **Native skills** (`{{ $sourceDir }}/dot_claude/skills/`) are authored in this repo; `ls`
+  there is authoritative over any hand-maintained list.
+- **`setup-memory-workflow` and `bulk-update-memory-workflow`** are authored in the
+  `cearley/setup-memory-workflow` repo and pinned to a commit in
+  `{{ $sourceDir }}/.chezmoiexternal.toml.tmpl`: edit and push there, then update the pin here.
+- **External skills, MCP servers, and plugins/marketplaces** are declared under
+  `packages.darwin.ai.agents.claude_code` in `{{ $sourceDir }}/.chezmoidata/packages.yaml` and
+  installed from there by chezmoi scripts — that file is the source of truth, not anything
+  found under `~/.claude/skills/` on disk (native and external skills land in the same
+  deployed directory, so it's a merge of both).
+- The `{{ $localMarketplaceName }}` plugin marketplace (`dot_local/share/claude-plugins/`) is a
+  deliberate exception: declaring it only makes its plugins installable — enabling one for a
+  given project is still its own `/plugin install` there, not a machine-wide default.
+- **Removing or disabling a declared item**: edit `packages.yaml`, don't add a local
+  `skillOverrides`/`disabledMcpServers` entry — that only drifts from the declared state, it
+  doesn't undo it.
+
+## Profiles
+
+`skills/` and `rules/` are shared via symlink across every profile — edit the source under
+`{{ $sourceDir }}/dot_claude/`, never a deployed copy under `~/.claude/`; the change reaches
+every profile after one `chezmoi apply`. What's **not** shared: {{ $notSharedLabeled | join ", " }}.
+Each resolves as `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/<name>`, except `.claude.json`, which is
+`$CLAUDE_CONFIG_DIR/.claude.json` when set and `~/.claude.json` (in the home directory, not in
+`~/.claude/`) when unset. The leftover npm-local install directory follows the same rule:
+`$CLAUDE_CONFIG_DIR/local`, not `~/.claude/local`, in a named profile. A profile's managed baseline for `settings.json` lives at
+`{{ $sourceDir }}/dot_claude*/.claude-settings.json`, next to its `modify_settings.json.tmpl`.
+When an audit, health check, or cleanup could mean every profile rather than just the active
+one, ask which is wanted before running.
+
+## Creating New Skills or Rules
+
+Creating a *new* skill or rule — not editing an existing one — needs the same discipline, but
+neither usual safety net catches it. `chezmoi-tooling-guard`'s Edit/Write check only denies a
+write when `chezmoi managed` already recognizes the target path; a path with no corresponding
+file yet under `{{ $sourceDir }}/dot_claude/` is, by definition, not yet managed, so the guard
+silently allows it. This rule's own path-scoped auto-load is no backstop either — observed not
+to fire for a `Write` that created a brand-new file at an exact match for this rule's own
+frontmatter glob (`~/.claude-personal/skills/verify/SKILL.md`): this file's body never appeared
+in context before it was explicitly `Read`. So always author new skill/rule content directly
+under `{{ $sourceDir }}/dot_claude/skills/` or `{{ $sourceDir }}/dot_claude/rules/` and `chezmoi
+apply` it — never create it first under a deployed `~/.claude*/` path and move it later.
+
+## Checking for Override Drift
+
+A profile's live `settings.json` can carry `skillOverrides`/`enabledPlugins` entries, or
+changed `permissions`/`env` values, that its managed baseline above doesn't explain — an ad hoc
+`/skill`/`/plugin`/`/config` toggle the next `chezmoi apply` will otherwise silently revert or
+reassert. Run `check-claude-overrides` to detect these rather than comparing files by hand. To
+keep a flagged entry, `check-claude-overrides --fix <profile>
+<skillOverrides|enabledPlugins|permissions|env> <key>` writes it into that profile's
+`.claude-settings.json`. To drop it instead, that stays manual — the equivalent `/skill`/
+`/plugin` command, or just letting the next `chezmoi apply` revert a `permissions`/`env` value.

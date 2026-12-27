@@ -1,0 +1,91 @@
+[user]
+	name = {{ .fullname }}
+	email = {{ .gh_commit_email }}
+	signingkey = {{ .chezmoi.homeDir }}/.ssh/id_ed25519.pub
+[credential]
+	helper = osxkeychain
+[gpg]
+	format = ssh
+[commit]
+	gpgsign = true
+# Runs before every commit in every repo, as well as the repo's own hooks (Git 2.54 or later).
+# Homebrew's folders are added because apps may commit with a short PATH.
+[hook "secret-scan"]
+	event = pre-commit
+	command = PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" gitleaks git --pre-commit --staged --redact --verbose --no-banner --log-level warn
+[core]
+	autocrlf = input
+{{- if has "dev" .tags }}
+	pager = delta
+{{- end }}
+
+[credential "https://github.com"]
+	username = {{ .gh_username }}
+{{- if lookPath "gh" }}
+	helper = 
+	helper = !{{ lookPath "gh" }} auth git-credential
+{{- end }}
+
+{{- if and (has "work" .tags) .has_keepassxc_db (ne .azure_devops_org "") }}
+
+[credential "https://dev.azure.com"]
+	username = {{ .azure_devops_username }}
+	helper =
+	helper = cache --timeout=2592000
+[credential "https://{{ .azure_devops_org }}.visualstudio.com"]
+	username = {{ .azure_devops_username }}
+	helper =
+	helper = cache --timeout=2592000
+{{- end }}
+
+{{ if has "dev" .tags -}}
+[interactive]
+    diffFilter = delta --color-only
+
+[delta]
+    navigate = true
+    side-by-side = true
+    line-numbers = true
+
+[merge]
+    conflictstyle = diff3
+
+[init]
+	defaultBranch = main
+{{- end }}
+
+# Every repo uses the noreply address above, except those with a work remote. A new work repo
+# uses the noreply address too, until its remote is added.
+{{- if ne .gh_commit_email_primary_work "" }}
+{{- $workRemotes := list }}
+{{- if and (ne .gh_packages_owner "") (ne .gh_packages_owner .gh_username) }}
+{{- $workRemotes = concat $workRemotes (list
+      (printf "https://github.com/%s/**" .gh_packages_owner)
+      (printf "git@github.com:%s/**" .gh_packages_owner)) }}
+{{- end }}
+{{- if ne .azure_devops_org "" }}
+{{- $workRemotes = concat $workRemotes (list
+      (printf "https://dev.azure.com/%s/**" .azure_devops_org)
+      (printf "https://*@dev.azure.com/%s/**" .azure_devops_org)
+      (printf "git@ssh.dev.azure.com:v3/%s/**" .azure_devops_org)
+      (printf "https://%s.visualstudio.com/**" .azure_devops_org)
+      (printf "https://*@%s.visualstudio.com/**" .azure_devops_org)) }}
+{{- end }}
+{{- range $workRemotes }}
+[includeIf "hasconfig:remote.*.url:{{ . }}"]
+    path = ~/.gitconfig-primary-work
+{{- end }}
+{{- end }}
+{{- if and (has "dev" .tags) .has_keepassxc_db (ne .azure_devops_org_personal "") }}
+[includeIf "gitdir:~/personal/azure/"]
+    path = ~/.gitconfig-azure-personal
+{{- end }}
+{{ if has "ai" .tags -}}
+[gitbutler]
+	aiModelProvider = anthropic
+{{- end }}
+{{- if lookPath "gh" }}
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !{{ lookPath "gh" }} auth git-credential
+{{- end }}

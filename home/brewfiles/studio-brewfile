@@ -1,0 +1,17 @@
+brew "localstack", link: false
+brew "python@3.13"
+brew "shellcheck"
+cask "dotnet-sdk3"
+cask "jiggler"
+cask "powerphotos"
+mas "Enchanted", id: 6474268307
+mas "QR Capture", id: 1369524274
+mas "Tabby", id: 1586203406
+mas "Tabs Saver for Safari", id: 1440006971
+mas "Tabs Switcher", id: 1406718335
+vscode "glaider.glaider-secrets-sniper"
+vscode "jetbrains.jetbrains-ai-assistant"
+vscode "snyk-security.snyk-vulnerability-scanner"
+vscode "sourcegraph.cody-ai"
+go "golang.org/x/tools/gopls"
+go "honnef.co/go/tools/cmd/staticcheck"

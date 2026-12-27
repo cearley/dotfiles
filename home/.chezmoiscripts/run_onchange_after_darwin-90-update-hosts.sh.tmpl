@@ -1,0 +1,163 @@
+{{- if eq .chezmoi.os "darwin" -}}
+{{- $hostsDataFile := joinPath .chezmoi.homeDir ".hosts-data.json" -}}
+#!/bin/bash
+
+# Chezmoi script to update /etc/hosts with entries from ~/.hosts-data.json.
+# The JSON structure is expected to be:
+# {
+#   "hosts": [
+#     {"address": "127.0.0.1", "name": "example.local"},
+#     {"address": "10.0.0.1", "name": "router.local"}
+#   ]
+# }
+# This script runs whenever the hosts data changes, after chezmoi applies other changes on macOS.
+
+set -euo pipefail
+
+source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+
+if ! require_tools mktemp grep sed cp mv; then
+    exit 1
+fi
+
+HOSTS_FILE="/etc/hosts"
+BACKUP_FILE="/etc/hosts.chezmoi.orig"
+SEPARATOR_COMMENT="# chezmoi-managed entries - do not edit manually"
+HOSTS_DATA_FILE={{ $hostsDataFile | quote }}
+
+{{- $hostsData := dict }}
+{{- if stat $hostsDataFile }}
+{{- $hostsData = include $hostsDataFile | fromJson }}
+# HOSTS_FILE hash: {{ include $hostsDataFile | sha256sum }}
+{{- else }}
+# No hosts data file present
+{{- end }}
+
+print_message "info" "Updating $HOSTS_FILE..."
+
+create_host_entries() {
+    # Create a temporary file to store the parsed entries
+    TEMP_ENTRIES=$(mktemp)
+
+    # Use .hosts-data.json data to generate host entries
+    cat >"$TEMP_ENTRIES" <<'EOF'
+{{- if hasKey $hostsData "hosts" }}
+{{- range $hostsData.hosts }}
+{{ .address }} {{ .name }}
+{{- end }}
+{{- end }}
+EOF
+
+    # Check if we got any entries
+    if [ ! -s "$TEMP_ENTRIES" ]; then
+        print_message "warning" "No host entries found in $HOSTS_DATA_FILE"
+        rm -f "$TEMP_ENTRIES"
+        echo ""
+        return 1
+    fi
+
+    echo "$TEMP_ENTRIES"
+}
+
+backup_hosts() {
+    if [ ! -f "$BACKUP_FILE" ]; then
+        print_message "info" "Creating backup of $HOSTS_FILE to $BACKUP_FILE"
+        sudo cp "$HOSTS_FILE" "$BACKUP_FILE"
+    fi
+}
+
+# Print the hosts file without chezmoi-managed lines. Read it separately: sudo and grep both
+# exit 1, and a refused password must not look like "no lines left" and empty the hosts file.
+unmanaged_hosts() {
+    local current
+    current=$(sudo cat "$HOSTS_FILE") || return 1
+    grep -v "# chezmoi-managed" <<<"$current" || [ $? -eq 1 ]
+}
+
+# Replace the hosts file. mv keeps the temp file's owner and mode, so set them first: a
+# user-owned /etc/hosts could be edited without sudo.
+write_hosts() { # <temp file>
+    sudo chown root:wheel "$1"
+    sudo chmod 644 "$1"
+    sudo mv "$1" "$HOSTS_FILE"
+}
+
+update_hosts() {
+    local temp_entries_file="$1"
+    local unmanaged
+
+    print_message "info" "Updating $HOSTS_FILE with entries from $HOSTS_DATA_FILE"
+
+    TEMP_HOSTS=$(mktemp)
+
+    # Start with the current hosts file minus our entries. The command substitution also drops
+    # trailing blank lines, so repeated runs don't add more.
+    unmanaged=$(unmanaged_hosts)
+    printf '%s\n\n%s\n' "$unmanaged" "$SEPARATOR_COMMENT" >"$TEMP_HOSTS"
+
+    # Add the new entries
+    while IFS= read -r line; do
+        echo "$line # chezmoi-managed" >>"$TEMP_HOSTS"
+    done <"$temp_entries_file"
+
+    # Replace the original hosts file
+    write_hosts "$TEMP_HOSTS"
+
+    # Clean up
+    rm -f "$temp_entries_file"
+}
+
+show_changes() {
+    print_message "info" "Current chezmoi-managed entries in $HOSTS_FILE:"
+    sudo grep "# chezmoi-managed" "$HOSTS_FILE" | grep -v "$SEPARATOR_COMMENT" | sed 's/# chezmoi-managed//' || print_message "info" "No chezmoi-managed entries found"
+}
+
+remove_chezmoi_entries() {
+    if sudo grep -q "# chezmoi-managed" "$HOSTS_FILE"; then
+        backup_hosts
+        TEMP_HOSTS=$(mktemp)
+        unmanaged_hosts >"$TEMP_HOSTS"
+        write_hosts "$TEMP_HOSTS"
+        print_message "success" "Removed all chezmoi-managed entries from $HOSTS_FILE"
+    else
+        print_message "info" "No chezmoi-managed entries found to remove"
+    fi
+}
+
+main() {
+    # Check if hosts data file exists and if we have entries to clean up
+    if [ ! -f "$HOSTS_DATA_FILE" ] && sudo grep -q "# chezmoi-managed" "$HOSTS_FILE"; then
+        print_message "info" "No hosts data file found at $HOSTS_DATA_FILE, removing chezmoi-managed entries"
+        remove_chezmoi_entries
+        exit 0
+    elif [ ! -f "$HOSTS_DATA_FILE" ]; then
+        print_message "skip" "No hosts data file found at $HOSTS_DATA_FILE"
+        exit 0
+    fi
+
+    # Create host entries from template data
+    if ! temp_entries_file=$(create_host_entries); then
+        print_message "skip" "No host entries to process, exiting"
+        exit 0
+    fi
+
+    # Ensure temp file exists
+    if [ ! -f "$temp_entries_file" ]; then
+        print_message "error" "Temporary entries file not found: $temp_entries_file"
+        exit 1
+    fi
+
+    # Backup the current hosts file
+    backup_hosts
+
+    # Update the hosts file
+    update_hosts "$temp_entries_file"
+
+    # Show the changes
+    show_changes
+
+    print_message "success" "$HOSTS_FILE update completed successfully"
+}
+
+main "$@"
+{{- end }}

@@ -1,0 +1,31 @@
+{{- if and (eq .chezmoi.os "darwin") (has "dev" .tags) -}}
+#!/bin/bash
+
+# Installs the Bicep CLI through the Azure CLI, into the path `az bicep` uses by default.
+# run_onchange trigger - Bicep CLI is {{ if stat (joinPath .chezmoi.homeDir ".azure/bin/bicep") }}present{{ else }}missing{{ end }}, Azure CLI is {{ if lookPath "az" }}present{{ else }}missing{{ end }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "bicep-39") .) }}
+
+set -euo pipefail
+
+source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+
+bicep_bin="$HOME/.azure/bin/bicep"
+if [[ -x "$bicep_bin" ]]; then
+    print_message "skip" "Bicep CLI is already installed"
+    exit 0
+fi
+
+if ! command_exists az; then
+    print_message "skip" "Azure CLI not installed, skipping Bicep CLI"
+    exit 0
+fi
+
+print_message "info" "Installing Bicep CLI..."
+# Check the file too: az reports success over a partly downloaded, non-executable one.
+if az bicep install --only-show-errors && [[ -x "$bicep_bin" ]]; then
+    print_message "success" "Bicep CLI installed"
+else
+    print_message "error" "Failed to install the Bicep CLI (if $bicep_bin exists, delete it and apply again)"
+    record_script_failure "bicep-39"
+fi
+{{ end -}}

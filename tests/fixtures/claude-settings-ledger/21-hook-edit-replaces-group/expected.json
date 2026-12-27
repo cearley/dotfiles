@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "claude-tooling-write-guard",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash|Edit|Write|Read"
+      }
+    ]
+  },
+  "_chezmoiManaged": "{\"hooks\":{\"PreToolUse\":[{\"hooks\":[{\"command\":\"claude-tooling-write-guard\",\"type\":\"command\"}],\"matcher\":\"Bash|Edit|Write|Read\"}]}}"
+}

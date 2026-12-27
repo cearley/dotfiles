@@ -1,0 +1,38 @@
+{{- if and (eq .chezmoi.os "darwin") (has "dev" .tags) -}}
+#!/bin/bash
+
+# run_onchange trigger - Every 30 days:  {{ includeTemplate "time-bucket" (dict "days" 30) }}
+
+set -euo pipefail
+
+source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+
+if ! require_tools curl zip unzip; then
+    exit 1
+fi
+
+# SDKMAN requires Bash 4+; macOS ships Bash 3.2 (GPL restriction).
+# Ensure a modern Bash is available before invoking sdkman scripts.
+MODERN_BASH="/opt/homebrew/bin/bash"
+if [[ ! -x "$MODERN_BASH" ]]; then
+    print_message "info" "Installing modern bash (required by SDKMAN)..."
+    brew install bash
+fi
+
+if [[ -d "$HOME/.sdkman" ]] && [[ -f "$HOME/.sdkman/bin/sdkman-init.sh" ]]; then
+    print_message "info" "sdkman is already installed. Updating..."
+    # Run under modern bash; sdkman-init sources helpers that use bash 4+ syntax.
+    "$MODERN_BASH" -c 'set +u; source "$HOME/.sdkman/bin/sdkman-init.sh"; sdk selfupdate'
+    exit 0
+fi
+
+print_message "info" "Installing sdkman (Software Development Kit Manager)..."
+
+# Install sdkman using the official installation script from sdkman.io
+export SDKMAN_DIR="{{ .chezmoi.homeDir -}}/.sdkman"
+curl -s "https://get.sdkman.io" | "$MODERN_BASH"
+
+print_message "success" "sdkman installed successfully!"
+print_message "info" "sdkman installed to: $SDKMAN_DIR. You may need to restart your terminal to start using it."
+
+{{ end -}}

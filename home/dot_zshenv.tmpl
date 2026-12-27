@@ -1,0 +1,15 @@
+{{- if (has "dev" .tags) -}}
+# .zshenv file for Zsh shell configuration
+. "$HOME/.cargo/env"
+{{- end }}
+
+# Add zsh-functions to fpath and autoload all functions
+# (in .zshenv so it works for non-interactive shells like Claude Code)
+if [[ -d "$HOME/.local/share/zsh-functions" ]]; then
+  export ZSH_FUNCTIONS_DIR="$HOME/.local/share/zsh-functions"
+  fpath=( "$ZSH_FUNCTIONS_DIR/autoload" "${fpath[@]}" )
+  # openspec excluded: installed globally via bun (see packages.yaml), not npm --
+  # the zsh-functions proxy's install check only sees npm-managed globals, so it
+  # would always report "not installed" and shadow the real bun-installed binary.
+  autoload -Uz brew-list-formulas {{- if (has "ai" .tags) }} gemini {{- end }}
+fi

@@ -1,0 +1,150 @@
+{{- $fullname := promptStringOnce . "fullname" "Your full name" -}}
+{{- $gh_username := promptStringOnce . "gh_username" "GitHub user name" (env "GITHUB_USERNAME") -}}
+{{- $computed_reverse_dns := cat "io.github." $gh_username | nospace -}}
+{{- $reverse_dns := promptStringOnce . "reverse_dns" "Reverse DNS prefix (for LaunchAgent labels, etc.)" $computed_reverse_dns -}}
+
+{{- $computed_gh_commit_email := cat $gh_username "@users.noreply.github.com" | nospace -}}
+{{- $gh_commit_email_default := promptStringOnce . "gh_commit_email" "GitHub commit email address (Default)" $computed_gh_commit_email -}}
+{{- $gh_commit_email_primary_work := promptStringOnce . "gh_commit_email_primary_work" "GitHub commit email address (Primary work)" -}}
+{{- $microsoft_email := promptStringOnce . "microsoft_email" "Microsoft email address (optional, press enter to skip)" "" -}}
+
+{{- /* GitHub Packages configuration (all optional) */ -}}
+{{- $gh_packages_owner := promptStringOnce . "gh_packages_owner" "GitHub Packages owner/org (optional, press enter to skip all package managers)" "" -}}
+{{- $gh_npm_registry := "" -}}
+{{- $gh_nuget_source := "" -}}
+{{- $gh_maven_repository := "" -}}
+{{- $gh_pip_index := "" -}}
+{{- if ne $gh_packages_owner "" -}}
+{{-   $gh_npm_registry = promptStringOnce . "gh_npm_registry" "npm registry URL (optional, e.g., npm.pkg.github.com)" "" -}}
+{{-   $gh_nuget_source = promptStringOnce . "gh_nuget_source" "NuGet source URL (optional)" "" -}}
+{{-   $gh_maven_repository = promptStringOnce . "gh_maven_repository" "Maven repository URL (optional)" "" -}}
+{{-   $gh_pip_index = promptStringOnce . "gh_pip_index" "pip index URL (optional)" "" -}}
+{{- end -}}
+
+{{- $aws_secrets_manager_profile := promptStringOnce . "aws_secrets_manager_profile" "AWS Secrets Manager profile name" "default" -}}
+{{- $aws_secrets_manager_region := promptStringOnce . "aws_secrets_manager_region" "AWS Secrets Manager region" "us-east-1" -}}
+{{- $keepassxc_db := promptStringOnce . "keepassxc_db" "KeePassXC database (full path starting with /, or leave empty to skip secrets)" -}}
+{{- /* A missing file would otherwise turn off every secret without an error. */ -}}
+{{- if and (ne $keepassxc_db "") (not (stat $keepassxc_db)) -}}
+{{-   fail (printf "No KeePassXC database at %q. Use the full path, not ~, or leave it empty. To be asked again: chezmoi init --prompt" $keepassxc_db) -}}
+{{- end -}}
+
+{{- $tag_choices := list "ai" "datascience" "dev" "mobile" "personal" "school" "work" -}}
+{{- $tags := promptMultichoiceOnce . "tags" "list of tags for this machine (e.g., ai, mobile, work)"
+    $tag_choices (list "work")
+-}}
+
+{{- /* Azure DevOps work account configuration (optional, gated by work tag) */ -}}
+{{- $azure_devops_org := "" -}}
+{{- $azure_devops_username := "" -}}
+{{- $azure_devops_email := "" -}}
+{{- $azure_npm_registry := "" -}}
+{{- $azure_nuget_source := "" -}}
+{{- $azure_maven_repository := "" -}}
+{{- $azure_pip_index := "" -}}
+{{- $azure_acr_registries := "" -}}
+{{- $work_org_display_name := "" -}}
+{{- $work_vpn_portal := "" -}}
+{{- if has "work" $tags -}}
+{{-   $azure_devops_org = promptStringOnce . "azure_devops_org" "Azure DevOps organization (work, e.g., Contoso-Org, press enter to skip)" "" -}}
+{{-   $work_org_display_name = promptStringOnce . "work_org_display_name" "Your employer's display name (work, e.g., Acme Corp, press enter to skip)" "" -}}
+{{-   $work_vpn_portal = promptStringOnce . "work_vpn_portal" "Work VPN portal hostname (work, e.g., vpn.yourcompany.com, press enter to skip)" "" -}}
+{{-   if ne $azure_devops_org "" -}}
+{{-     $azure_devops_username = promptStringOnce . "azure_devops_username" "Azure DevOps username (work)" "" -}}
+{{-     $azure_devops_email = promptStringOnce . "azure_devops_email" "Azure DevOps commit email (work, optional)" "" -}}
+{{-     $azure_npm_registry = promptStringOnce . "azure_npm_registry" "Azure Artifacts npm registry URL (work, optional)" "" -}}
+{{-     $azure_nuget_source = promptStringOnce . "azure_nuget_source" "Azure Artifacts NuGet source URL (work, optional)" "" -}}
+{{-     $azure_maven_repository = promptStringOnce . "azure_maven_repository" "Azure Artifacts Maven repository URL (work, optional)" "" -}}
+{{-     $azure_pip_index = promptStringOnce . "azure_pip_index" "Azure Artifacts pip index URL (work, optional)" "" -}}
+{{-     $azure_acr_registries = promptStringOnce . "azure_acr_registries" "Azure Container Registry names, comma-separated (work, optional)" "" -}}
+{{-   end -}}
+{{- end -}}
+
+{{- /* AWS profile names (gated by dev tag). Local settings, because other tools refer to these names. */ -}}
+{{- $aws_business_profile := "business" -}}
+{{- $aws_work_profile_prefix := "work" -}}
+{{- if has "dev" $tags -}}
+{{-   $aws_business_profile = promptStringOnce . "aws_business_profile" "AWS profile name for your own business" "business" -}}
+{{-   $aws_work_profile_prefix = promptStringOnce . "aws_work_profile_prefix" "Prefix of the work AWS profiles (<prefix>-dev, <prefix>-prod)" "work" -}}
+{{- end -}}
+
+{{- /* Azure DevOps personal account configuration (optional, gated by dev tag) */ -}}
+{{- $azure_devops_org_personal := "" -}}
+{{- $azure_devops_username_personal := "" -}}
+{{- $azure_devops_email_personal := "" -}}
+{{- if has "dev" $tags -}}
+{{-   $azure_devops_org_personal = promptStringOnce . "azure_devops_org_personal" "Azure DevOps organization (personal, e.g., Contoso-Personal, press enter to skip)" "" -}}
+{{-   if ne $azure_devops_org_personal "" -}}
+{{-     $azure_devops_username_personal = promptStringOnce . "azure_devops_username_personal" "Azure DevOps username (personal)" "" -}}
+{{-     $azure_devops_email_personal = promptStringOnce . "azure_devops_email_personal" "Azure DevOps commit email (personal, optional)" "" -}}
+{{-   end -}}
+{{- end -}}
+
+[data]
+aws_secrets_manager_profile = {{ $aws_secrets_manager_profile | quote }}
+aws_secrets_manager_region = {{ $aws_secrets_manager_region | quote }}
+aws_business_profile = {{ $aws_business_profile | quote }}
+aws_work_profile_prefix = {{ $aws_work_profile_prefix | quote }}
+fullname = {{ $fullname | quote }}
+gh_commit_email = {{ $gh_commit_email_default | quote }}
+gh_commit_email_primary_work = {{ $gh_commit_email_primary_work | quote }}
+gh_username = {{ $gh_username | quote }}
+reverse_dns = {{ $reverse_dns | quote }}
+gh_packages_owner = {{ $gh_packages_owner | quote }}
+gh_npm_registry = {{ $gh_npm_registry | quote }}
+gh_nuget_source = {{ $gh_nuget_source | quote }}
+gh_maven_repository = {{ $gh_maven_repository | quote }}
+gh_pip_index = {{ $gh_pip_index | quote }}
+keepassxc_db = {{ $keepassxc_db | quote }}
+has_keepassxc_db = {{ if ne $keepassxc_db "" }}true{{ else }}false{{ end }}
+microsoft_email = {{ $microsoft_email | quote }}
+tags = {{ $tags | toToml }}
+tag_choices = {{ $tag_choices | toToml }}
+azure_devops_org = {{ $azure_devops_org | quote }}
+azure_devops_username = {{ $azure_devops_username | quote }}
+azure_devops_email = {{ $azure_devops_email | quote }}
+azure_npm_registry = {{ $azure_npm_registry | quote }}
+azure_nuget_source = {{ $azure_nuget_source | quote }}
+azure_maven_repository = {{ $azure_maven_repository | quote }}
+azure_pip_index = {{ $azure_pip_index | quote }}
+azure_acr_registries = {{ $azure_acr_registries | quote }}
+work_org_display_name = {{ $work_org_display_name | quote }}
+work_vpn_portal = {{ $work_vpn_portal | quote }}
+azure_devops_org_personal = {{ $azure_devops_org_personal | quote }}
+azure_devops_username_personal = {{ $azure_devops_username_personal | quote }}
+azure_devops_email_personal = {{ $azure_devops_email_personal | quote }}
+
+[scriptEnv]
+GITHUB_USERNAME = {{ $gh_username | quote }}
+
+[awsSecretsManager]
+profile = {{ $aws_secrets_manager_profile | quote }}
+region = {{ $aws_secrets_manager_region | quote }}
+
+[keepassxc]
+database = {{ $keepassxc_db | quote }}
+mode = "open"
+
+[hooks.read-source-state.pre]
+{{/* .chezmoiroot ("home") shifts .chezmoi.sourceDir into the home/ subtree, but hooks/ is a
+     repo-root-level asset (sibling of home/), so the hook command is anchored to the repo
+     root -- the parent of .chezmoi.sourceDir -- not .chezmoi.sourceDir itself. */}}
+command = {{ printf "%s/hooks/pre/bootstrap" (dir .chezmoi.sourceDir) | quote }}
+
+{{ if lookPath "code" -}}
+[edit]
+command = "code"
+args = ["--wait"]
+
+[diff]
+exclude = ["scripts"]
+command = "code"
+args = ["--wait", "--diff"]
+
+[merge]
+command = "bash"
+args = [
+    "-c",
+    "cp {{ "{{" }} .Target | quote {{ "}}" }} {{ "{{" }} .Target | quote {{ "}}" }}.base && code --new-window --wait --merge {{ "{{" }} .Destination | quote {{ "}}" }} {{ "{{" }} .Target | quote {{ "}}" }} {{ "{{" }} .Target | quote {{ "}}" }}.base {{ "{{" }} .Source | quote {{ "}}" }}"
+]
+{{- end }}

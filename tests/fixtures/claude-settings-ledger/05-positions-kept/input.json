@@ -1,0 +1,11 @@
+{
+  "model": "opus",
+  "permissions": {
+    "defaultMode": "auto",
+    "allow": [
+      "A",
+      "X"
+    ]
+  },
+  "_chezmoiManaged": "{\"permissions\":{\"allow\":[\"A\"],\"defaultMode\":\"auto\"}}"
+}

@@ -1,0 +1,27 @@
+{
+  "model": "opus",
+  "statusLine": {
+    "type": "command",
+    "command": "x"
+  },
+  "enabledPlugins": {
+    "foo@bar": true
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bd prime"
+          }
+        ]
+      }
+    ]
+  },
+  "env": {
+    "X": "1"
+  },
+  "_chezmoiManaged": "{\"env\":{\"X\":\"1\"}}"
+}

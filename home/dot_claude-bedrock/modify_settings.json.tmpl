@@ -1,0 +1,4 @@
+{{- /* Edit .claude-settings.json in this directory, not this file (it holds the keys
+       chezmoi manages here, in settings.json's own shape). Never `chezmoi add` this
+       target. Details: the header of .chezmoitemplates/claude-settings-modifier. */ -}}
+{{ includeTemplate "claude-settings-modifier" . }}

@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Layered static checks (syntax, ruff lint+format, pyright, pylint, complexipy) for Python
+# scripts and chezmoi Python templates. Never rewrites anything.
+#
+# Usage:
+#   tests/lint-python --all        every *.py / *.py.tmpl file under home/
+#   tests/lint-python <file>...    the given files; non-Python paths are skipped
+#
+# Templates (*.py.tmpl) are rendered through tests/run-template (mock secrets) and every
+# layer checks the exact rendered bytes, so line numbers refer to the rendered output, not
+# the template source.
+#
+# Layers: [syntax] python3 -m py_compile, [ruff] ruff check, [ruff-format] ruff format --check,
+# [pyright] pyright (strict), [pylint] pylint (module-size only -- ruff's PLR* rules cover the
+# rest), [complexipy] cognitive complexity. A syntax failure skips the other five. All four
+# external tools run via pinned-version `uvx` (no local install, no version drift), config
+# read from this repo's pyproject.toml -- passed explicitly since the rendered file for a
+# *.py.tmpl lives in a scratch tmpdir outside the repo tree and won't auto-discover it.
+#
+# Unlike tests/lint-shell, there's no exclude list: this gate currently covers only the
+# brand-new skillspector Python tooling, with no pre-existing debt to grandfather in.
+# Run from the repo root. Exit 0 only when no checked file failed.
+
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/lint-python-XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+# Render the shared lib module as a sibling of every checked file in $TMP, with a copy of
+# pyproject.toml alongside it, so `import skillspector_utils` resolves for pyright statically
+# the same way it resolves at runtime via sys.path.insert(~/.local/lib) -- pyright has no way
+# to evaluate that call, and resolves imports relative to --project's directory, not the
+# checked file's directory, so pyright is always pointed at $TMP itself (see lint_file).
+LIB_SRC="$ROOT/home/dot_local/lib/skillspector_utils.py.tmpl"
+[ -f "$LIB_SRC" ] && "$ROOT/tests/run-template" "$LIB_SRC" >"$TMP/skillspector_utils.py" 2>/dev/null
+cp "$ROOT/pyproject.toml" "$TMP/pyproject.toml"
+
+RUFF="ruff@0.17.6"
+PYRIGHT="pyright@1.1.414"
+PYLINT="pylint@4.1.4"
+COMPLEXIPY="complexipy@9.0.0"
+
+command -v uvx >/dev/null 2>&1 || {
+    echo "uvx is not on PATH; install uv (https://docs.astral.sh/uv/)." >&2
+    exit 2
+}
+
+# Files to check: *.py, *.py.tmpl, and other *.tmpl whose source has a python shebang line
+# (deployed CLI tools follow this repo's bash convention of no file extension).
+is_python() { # <path>
+    case "$1" in
+        *.py | *.py.tmpl) return 0 ;;
+        *.tmpl) grep -Eq '^#!.*\bpython3?\b' "$1" ;;
+        *) return 1 ;;
+    esac
+}
+
+# Print each output line labelled with its layer; $1 is the layer name.
+label() { sed "s|^|  [$1] |"; }
+
+lint_file() { # <source path>; returns 1 on failure
+    local src="$1" rc=0 out file
+    file="$src"
+    if [[ "$src" == *.tmpl ]]; then
+        file="$TMP/rendered.py"
+        if ! "$ROOT/tests/run-template" "$src" >"$file" 2>"$TMP/err"; then
+            echo "FAIL $src"
+            label render <"$TMP/err"
+            return 1
+        fi
+        if [[ -z "$(tr -d '[:space:]' <"$file")" ]]; then
+            echo "SKIP $src (renders empty)"
+            return 0
+        fi
+    fi
+
+    if ! out="$(python3 -m py_compile "$file" 2>&1)"; then
+        echo "FAIL $src"
+        label syntax <<<"${out//$file/$src}"
+        return 1
+    fi
+
+    out="$(uvx "$RUFF" check --config "$ROOT/pyproject.toml" "$file" 2>&1)" || {
+        rc=1
+        echo "FAIL $src"
+        label ruff <<<"${out//$file/$src}"
+    }
+    out="$(uvx "$RUFF" format --config "$ROOT/pyproject.toml" --check --diff "$file" 2>&1)" || {
+        [[ $rc -eq 0 ]] && echo "FAIL $src"
+        rc=1
+        label ruff-format <<<"${out//$file/$src}"
+    }
+    out="$(uvx "$PYRIGHT" --project "$TMP" "$file" 2>&1)" || {
+        [[ $rc -eq 0 ]] && echo "FAIL $src"
+        rc=1
+        label pyright <<<"${out//$file/$src}"
+    }
+    out="$(uvx "$PYLINT" --rcfile "$ROOT/pyproject.toml" "$file" 2>&1)" || {
+        [[ $rc -eq 0 ]] && echo "FAIL $src"
+        rc=1
+        label pylint <<<"${out//$file/$src}"
+    }
+    out="$(uvx "$COMPLEXIPY" --config "$ROOT/pyproject.toml" --plain "$file" 2>&1)" || {
+        [[ $rc -eq 0 ]] && echo "FAIL $src"
+        rc=1
+        label complexipy <<<"${out//$file/$src}"
+    }
+
+    [[ $rc -eq 0 ]] && echo "ok   $src"
+    return "$rc"
+}
+
+cd "$ROOT" || exit 1
+files=()
+if [[ "${1:-}" == --all ]]; then
+    while IFS= read -r f; do
+        files+=("$f")
+    done < <(find home \( -name '*.py' -o -name '*.tmpl' \) -type f | LC_ALL=C sort)
+elif [[ $# -eq 0 || "$1" == -* ]]; then
+    sed -n '2,/^$/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'
+    exit 2
+else
+    files=("$@")
+fi
+
+status=0
+for f in "${files[@]}"; do
+    is_python "$f" || continue
+    lint_file "$f" || status=1
+done
+exit "$status"

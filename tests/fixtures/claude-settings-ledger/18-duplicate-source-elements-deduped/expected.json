@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "A"
+    ]
+  },
+  "_chezmoiManaged": "{\"permissions\":{\"allow\":[\"A\",\"A\"]}}"
+}

@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "A",
+      "B"
+    ],
+    "defaultMode": "auto"
+  },
+  "_chezmoiManaged": "{\"permissions\":{\"allow\":[\"A\",\"B\"],\"defaultMode\":\"auto\"}}"
+}

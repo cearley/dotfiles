@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": ["hooks/register.ts"],
+  "project": ["hooks/**/*.ts"],
+  "ignore": ["hooks/**/*.test.ts"],
+  "ignoreDependencies": ["@biomejs/biome", "jscpd", "claude-code"]
+}

@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Block emails, private chezmoi config values and listed private names in commits.
+
+Prints where each one is, never the value. This repo is public, so the values themselves are
+read from `chezmoi data` and the encrypted .private-names.sops, not listed here.
+
+Usage: tests/lint-personal-details [<commit message file>]   # default: the staged changes
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+EMAIL = re.compile(r"[\w.+%-]+@(?:[\w-]+\.)+[A-Za-z]{2,}")
+ALLOWED_EMAIL = re.compile(
+    r"(?:git|noreply)@.*|.*@(?:.*\.)?(?:users\.noreply\.github\.com|example\.(?:com|org|net)|example|test|invalid)",
+    re.IGNORECASE,
+)
+PRIVATE_KEY = re.compile(
+    r"azure_|work_|microsoft_email$|gh_commit_email_primary_work$|gh_(?:packages|nuget|maven|pip)_"
+)
+PUBLIC_KEYS = ("fullname", "gh_username", "gh_commit_email")
+
+
+def private_values(data):
+    public = {str(data.get(key, "")).lower() for key in PUBLIC_KEYS}
+    for key, value in data.items():
+        if PRIVATE_KEY.match(key) and isinstance(value, str):
+            for part in value.lower().split(","):
+                part = part.strip()
+                # Shorter values would match ordinary words.
+                if len(part) >= 4 and part not in public:
+                    yield key, part
+
+
+def private_names():
+    root = output("git", "rev-parse", "--show-toplevel").strip()
+    text = output("sops", "decrypt", os.path.join(root, ".private-names.sops"))
+    names = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+    if not names:
+        raise ValueError
+    return re.compile(r"(?<![a-z0-9])(?:" + "|".join(map(re.escape, names)) + ")", re.IGNORECASE)
+
+
+def message_lines(path):
+    with open(path, encoding="utf-8", errors="replace") as file:
+        for number, line in enumerate(file, 1):
+            # Below this mark, `git commit -v` shows the diff, which isn't part of the message.
+            if line.startswith("# ---") and ">8" in line:
+                return
+            if not line.startswith("#"):
+                yield "commit message", number, line
+
+
+def added_lines(diff):
+    path, number, in_hunk = "", 0, False
+    for line in diff.split("\n"):
+        if line.startswith("diff --git "):
+            in_hunk = False
+        elif line.startswith("@@ "):
+            in_hunk = True
+            number = int(re.search(r"\+(\d+)", line).group(1))
+        elif not in_hunk and line.startswith("+++ "):
+            path = line[4:].strip('"').removeprefix("b/") if line != "+++ /dev/null" else ""
+            yield path, 0, path
+        elif in_hunk and line.startswith("+"):
+            yield path, number, line[1:]
+            number += 1
+
+
+def output(*command):
+    return subprocess.run(command, check=True, stdout=subprocess.PIPE).stdout.decode(errors="replace")
+
+
+def staged_diff():
+    return output(
+        "git", "diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv",
+        "--src-prefix=a/", "--dst-prefix=b/",
+    )
+
+
+def main():
+    if os.environ.get("ALLOW_PERSONAL_DETAILS") == "1":
+        return 0
+    try:
+        values = list(private_values(json.loads(output("chezmoi", "data", "--format", "json"))))
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"personal details: can't read chezmoi's settings ({type(error).__name__})", file=sys.stderr)
+        return 1
+    try:
+        names = private_names()
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        print("personal details: can't read .private-names.sops. It needs sops and your age key.", file=sys.stderr)
+        return 1
+    lines = message_lines(sys.argv[1]) if len(sys.argv) > 1 else added_lines(staged_diff())
+    found = False
+    for path, number, text in lines:
+        kinds = [key for key, value in values if value in text.lower()]
+        if names.search(text):
+            kinds.append("private name")
+        if any(not ALLOWED_EMAIL.fullmatch(email) for email in EMAIL.findall(text)):
+            kinds.append("email address")
+        for kind in kinds:
+            found = True
+            print(f"{path}:{number}: {kind}", file=sys.stderr)
+    if found:
+        print(
+            "personal details: this repo is public. Remove them, or if the owner agrees they can be "
+            "published, commit with ALLOW_PERSONAL_DETAILS=1.",
+            file=sys.stderr,
+        )
+    return int(found)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,29 @@
+{{- /* Returns all machine settings as a JSON-encoded dict.
+
+     Uses machine-config to find the matched machine pattern,
+     then returns all settings from config.yaml .machines for that machine.
+
+     Example (use index/default for safe property access):
+       {{- $settings := includeTemplate "machine-settings" . | fromJson -}}
+       {{- $brewfile := index $settings "brewfile" -}}
+       {{- $secretEntries := default dict (index $settings "secret_entries") -}}
+       {{- $sshEntry := index $secretEntries "ssh" -}}
+       {{- $machineKey := index $settings "_machine_key" -}}
+
+     Returns empty dict {} if no machine matches.
+
+     Special property:
+       _machine_key: The matched machine pattern name (e.g., "MacBook Pro")
+*/ -}}
+{{- $result := dict -}}
+{{- $machineKey := includeTemplate "machine-config" (merge (dict "return_key" true) .) -}}
+
+{{- if $machineKey -}}
+  {{- $_ := set $result "_machine_key" $machineKey -}}
+  {{- $config := index .machines $machineKey -}}
+  {{- range $key, $value := $config -}}
+    {{- $_ := set $result $key $value -}}
+  {{- end -}}
+{{- end -}}
+
+{{- toJson $result -}}

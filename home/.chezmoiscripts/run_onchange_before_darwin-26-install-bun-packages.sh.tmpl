@@ -1,0 +1,27 @@
+{{ if eq .chezmoi.os "darwin" -}}
+#!/bin/bash
+
+# run_onchange trigger - packages.yaml changes or every 7 days:  {{ includeTemplate "time-bucket" (dict "days" 7) }}
+
+set -euo pipefail
+
+source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+
+if ! require_tools bun; then
+    exit 1
+fi
+
+print_message "info" "Installing global packages using bun..."
+# Update outdated dependencies first (bun exits 1 with "No package.json, so
+# nothing to update" when there are no global packages yet, e.g. a fresh
+# machine — not a real failure)
+bun update -g || true
+{{- $groups := includeTemplate "package-layer-items" (merge (dict "key" "bun") .) | fromJson }}
+{{- range $groups }}
+# Install {{ .category }} bun packages
+{{ range .items -}}
+bun add -g {{ . }}
+{{ end -}}
+{{- end }}
+
+{{ end -}}

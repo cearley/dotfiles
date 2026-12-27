@@ -1,0 +1,753 @@
+{{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
+# SkillSpector baseline for the microsoft-foundry skill (plugin/marketplace-installed,
+# cached at ~/.claude/skills/microsoft-foundry — not chezmoi-managed).
+# Every suppressed entry below was manually verified against source on 2026-12-24 and
+# confirmed a false positive from `skillspector scan --no-llm` substring/pattern matching.
+# Intentionally NOT suppressed, so they still surface on future scans:
+#   - LP3 (SKILL.md) — Skill genuinely declares no explicit tool-scope/allowed-tools front matter despite real file/network/shell capabilities; kept unsuppressed per precedent so it still surfaces.
+#   - AST8 (finetuning/scripts/calibrate_grader.py) — Genuine dynamic-exec capability: loads an on-disk Python grader file and exec()s it. The function's own SECURITY docstring warns to only load reviewed graders, but the capability itself is real (not a scanner misfire) and is left unsuppressed per the triage default of leaving true positives genuine.
+#   - AST1 (finetuning/scripts/calibrate_grader.py) — Same exec() call as the AST8 finding on this line; genuine direct-exec capability, left unsuppressed.
+#   - AST6 (finetuning/scripts/calibrate_grader.py) — Same exec(compile(...)) call on this line; genuine capability, left unsuppressed.
+version: 2
+scanner_version: "2.14.0"
+rules: []
+fingerprints:
+  - hash: sha256:47c2c04ab898cab198d6e3123c68a37c8eb12db929d69fbf34cf1328a613cf04
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage-ledger note (scanner could not fully inspect a cross-referenced 
+      sub-skill file); not a security finding.
+
+  - hash: sha256:0761c900412dc0385aab88619249964680807e3e94baa662eb2317056302e369
+    rule_id: P3
+    file: SKILL.md
+    reason: >-
+      Sub-skill menu table row describing the 'invoke' workflow (sending a message to 
+      the user's own deployed agent); not an exfiltration instruction.
+
+  - hash: sha256:0aca7de262033060ee57d359209f47fbd3921afcc83f13490e09212b95db4608
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage-ledger note (scanner could not fully inspect a cross-referenced 
+      sub-skill file); not a security finding.
+
+  - hash: sha256:66604fdaabd9232cc6d6281ae5a18fb5db374ad541dd44e3bf30229629c619bc
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage-ledger note (scanner could not fully inspect a cross-referenced 
+      sub-skill file); not a security finding.
+
+  - hash: sha256:6bfa4e2b4d48588eb63a1b63b05cc0bb1af14a19616be89e28236174f0cafcd3
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage-ledger note (scanner could not fully inspect a cross-referenced 
+      sub-skill file); not a security finding.
+
+  - hash: sha256:753a1692ca3ecd8c66e5ef1ebc29ec4d863cac71ce8104492229bbb39ad0d0a8
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage-ledger note (scanner could not fully inspect a cross-referenced 
+      sub-skill file); not a security finding.
+
+  - hash: sha256:7bcc61ca777b394c52edfb4b42d3eb668a72860b0b1d735e33cc469f499a7000
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage-ledger note (scanner could not fully inspect a cross-referenced 
+      sub-skill file); not a security finding.
+
+  - hash: sha256:1bea446d4aa8ea824b6784f73a49717fe54057241fda95c24aa14d32936ea2c5
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage-ledger note (scanner could not fully inspect a cross-referenced 
+      sub-skill file); not a security finding.
+
+  - hash: sha256:665384e5ef105ab2c2b3389f00c465f62a5a89d273967619b2faa65cef1678cb
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage-ledger note (scanner could not fully inspect a cross-referenced 
+      sub-skill file); not a security finding.
+
+  - hash: sha256:06c8836c96f8b34329d3b2492c17086b9307e8458567dbda3ce34cf82503bb52
+    rule_id: AE1
+    file: SKILL.md
+    reason: >-
+      Coverage-ledger note (scanner could not fully inspect a cross-referenced 
+      sub-skill file); not a security finding.
+
+  - hash: sha256:576f52d7dac17e31229feafa87fdf95bd5cd50e2fe7bdf9177a48c5e559a44f5
+    rule_id: EA2
+    file: SKILL.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:3c78b08d0887cf40cca28a76b83c1611b35186eef37fc0cd03e3cb089ebf334f
+    rule_id: PE3
+    file: SKILL.md
+    reason: >-
+      Documents the location/purpose of a local Azure credential/config file in a 
+      reference table; no code in this skill reads or transmits it.
+
+  - hash: sha256:5931af4c1bf11d423f3216100cd7c6017ba376fc47e63aba32fb25a669a5f06f
+    rule_id: AST4
+    file: finetuning/scripts/deploy_model.py
+    reason: >-
+      subprocess call uses a fixed argument list (no shell=True, no string 
+      interpolation of untrusted input) to invoke the Azure CLI; no command-injection 
+      vector.
+
+  - hash: sha256:637dc91bb8973fa24f0866a017a6aba64001b8c9471ad6d1a8b48d6b9ce99e49
+    rule_id: TT2
+    file: finetuning/scripts/deploy_model.py
+    reason: >-
+      Token obtained via Azure CLI (`az account get-access-token` / local 
+      `get_arm_token()`) is sent only to Azure's own first-party control-plane endpoint 
+      (management.azure.com ARM API, or the user-supplied Azure OpenAI/Foundry resource 
+      endpoint) to perform the deployment operation the script exists to do; not sent 
+      to any third-party or attacker-controlled destination.
+
+  - hash: sha256:8a3c021ab4188e2bc1d3ba526be28ece0c4c36726937dba5ccdda3f4221d1bab
+    rule_id: TT3
+    file: finetuning/scripts/deploy_model.py
+    reason: >-
+      Token obtained via Azure CLI (`az account get-access-token` / local 
+      `get_arm_token()`) is sent only to Azure's own first-party control-plane endpoint 
+      (management.azure.com ARM API, or the user-supplied Azure OpenAI/Foundry resource 
+      endpoint) to perform the deployment operation the script exists to do; not sent 
+      to any third-party or attacker-controlled destination.
+
+  - hash: sha256:b1c69908fb3199a4c8c9a9f804d9cb8ac9a3fd4d6d62f1b22d40a027fc6c946f
+    rule_id: E1
+    file: finetuning/scripts/deploy_model.py
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:4656802629ffc2ff89b14dca217aa51f7c095ef99eb912e73560dd36ced34961
+    rule_id: TT3
+    file: finetuning/scripts/deploy_model.py
+    reason: >-
+      Token obtained via Azure CLI (`az account get-access-token` / local 
+      `get_arm_token()`) is sent only to Azure's own first-party control-plane endpoint 
+      (management.azure.com ARM API, or the user-supplied Azure OpenAI/Foundry resource 
+      endpoint) to perform the deployment operation the script exists to do; not sent 
+      to any third-party or attacker-controlled destination.
+
+  - hash: sha256:9ccc71f1fda8cb4c5c40f35e325d8acaa30aa6565aee58cddefb93e91d163891
+    rule_id: TT3
+    file: finetuning/scripts/deploy_model.py
+    reason: >-
+      Token obtained via Azure CLI (`az account get-access-token` / local 
+      `get_arm_token()`) is sent only to Azure's own first-party control-plane endpoint 
+      (management.azure.com ARM API, or the user-supplied Azure OpenAI/Foundry resource 
+      endpoint) to perform the deployment operation the script exists to do; not sent 
+      to any third-party or attacker-controlled destination.
+
+  - hash: sha256:4aee6cee9e35245f1dd2edc19b14d334c80f0e7bcddabcc3c8b7c85b7e568e46
+    rule_id: P1
+    file: finetuning/scripts/evaluate_model.py
+    reason: >-
+      argparse --system-prompt help text ('Override system prompt for all examples') 
+      for the eval script's CLI; not an in-context instruction-override attempt.
+
+  - hash: sha256:016eaf53e027952de8ecaf01c37e9cf4d9a1d6f9ab49cd9fdb45a0cd6e3c814d
+    rule_id: OH3
+    file: finetuning/scripts/monitor_training.py
+    reason: >-
+      Dedup set is explicitly halved once it hits MAX_SEEN_EVENTS, with a comment 
+      explaining the bound; not unbounded growth.
+
+  - hash: sha256:a1c78655cb1ad624104f75ab33250978e6497f362f47a9ad3257c6becbf1b5b2
+    rule_id: E1
+    file: finetuning/scripts/submit_training.py
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:350896003b960e16ee8456167897c2f37bbbe751fb76a85261955cc74b3fc3d8
+    rule_id: TT2
+    file: finetuning/scripts/submit_training.py
+    reason: >-
+      Writes locally-generated, non-sensitive job metadata (job id, hyperparameters) to 
+      a local output file the user owns; no network sink, no credential involved.
+
+  - hash: sha256:19d4a541a28a52c60ea4cbf54f37fa1ed68c49e92721009bb2c03f1b932b863a
+    rule_id: PE3
+    file: foundry-agent/azd-guidance/references/azd-ai-cli.md
+    reason: >-
+      Documents the location/purpose of a local Azure credential/config file in a 
+      reference table; no code in this skill reads or transmits it.
+
+  - hash: sha256:c206b09249758f191d0cafe0ab8c3dbef0d9f449c87d3b99d2b4f37d80d281bb
+    rule_id: EA2
+    file: foundry-agent/create/create-hosted.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:f4a341aea4256960c33de3a8f7d99da36e1f5e7f73c5490c0446c72ceb7529d5
+    rule_id: EA2
+    file: foundry-agent/create/create-hosted.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:e4e691da6ee44edc21b5f6c290599afafb07416d6c02c4f6d661389faa48734a
+    rule_id: EA2
+    file: foundry-agent/create/quick-start-hosted.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:23a86be0257b1d6999aea49b0359117e054fcea46cf077772e8733749e8ab752
+    rule_id: EA2
+    file: foundry-agent/create/quick-start-hosted.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:a69a5795c7b048d1aeb94fcfeb8d9a68f706fed37a10777df165086b87376a29
+    rule_id: EA2
+    file: foundry-agent/create/quick-start-hosted.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:a9c125a015e087f7597f786132eb995bf91e4502fed605a206213e59be52bd52
+    rule_id: EA2
+    file: foundry-agent/create/references/detect-existing-python-framework.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:0dd5d2a54bb2603cea0ada34b3f73d35c9310031d37d3ace41730f2880427742
+    rule_id: E1
+    file: foundry-agent/create/references/enable-incoming-a2a.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:583f1be97bed9c6913a45624fc3c0f6a5162446493f60a4281fd6b174ce8a796
+    rule_id: E1
+    file: foundry-agent/create/references/foundry-tool-catalog.md
+    reason: >-
+      Table of public, well-known third-party OAuth authorize/token endpoints for the 
+      Foundry connected-tool catalog; standard OAuth documentation, not exfiltration.
+
+  - hash: sha256:570f8c1f39c6b2054005b1a6425e65ca343161d2e2c3439c08f95bf2362c684f
+    rule_id: EA2
+    file: foundry-agent/create/references/foundry-tool-catalog.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:c461b624f7f27f09ca2ec736c1bc89230fbe3829a2fcd4ce5494f42f8a6cb159
+    rule_id: E1
+    file: foundry-agent/create/references/foundry-tool-catalog.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:55a17788f68305410889a22768871ea93da1af7a47d5be1f7f35738d679a3c4c
+    rule_id: E1
+    file: foundry-agent/create/references/guardrails/guardrail-attach.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:94e9ab9417241446ab37d340a0636940320e98861ff4019e5c318aed28456002
+    rule_id: E1
+    file: foundry-agent/create/references/skills/skill-attach.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:b00fa9252cf1372cba24a3c1586cc8becf1f8cc127cbf7340e5189ab67496a50
+    rule_id: EA2
+    file: foundry-agent/create/references/skills/skill-attach.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:362cb733c4fc7376c7aaa8b107dd71b5115ce38e82376c58ce418d9480e7865d
+    rule_id: RA1
+    file: foundry-agent/create/references/skills/skill-manage.md
+    reason: >-
+      'SKILL.md' here is Microsoft Foundry's own agent-tool-registration file format 
+      (`azd ai skill update/create`), a cloud resource distinct from this Claude Skill; 
+      not runtime self-modification of this skill.
+
+  - hash: sha256:23d01df9018b9683264e59dce4c72b6e2e86c8e46bcf6487407bb2645a8091b8
+    rule_id: E1
+    file: foundry-agent/create/references/skills/skill-toolbox-attach.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:479eabbc8cfe6676a3dce4c762eb97abf04ee203c39b4bc0e34f15b6ad3b8029
+    rule_id: EA3
+    file: foundry-agent/create/references/tools/prompt-agent/tool-mcp.md
+    reason: >-
+      Generic one-line description of the MCP tool's documented purpose; not capability 
+      beyond the stated scope.
+
+  - hash: sha256:9f18445fd893d6ad55b5f48d4be08f7a24bd0418a79e13b55533580b3d9f7c5e
+    rule_id: E1
+    file: foundry-agent/create/references/tools/prompt-agent/tool-mcp.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:ad52b20528543260568c1a839991d4bcaa1f396a354f4bfcfac40904c9570324
+    rule_id: PE3
+    file: foundry-agent/create/references/tools/prompt-agent/tool-memory.md
+    reason: >-
+      Generic troubleshooting tip or explicit 'never hard-code tokens' security 
+      reminder, not token-handling code.
+
+  - hash: sha256:91ff702e4587ca3d05742b42796bf0bff8d09ff5e3ac70e4c4ba3b62c2600baf
+    rule_id: PE3
+    file: foundry-agent/create/references/voice-agent/prompt-and-hosted-voice-smoke-test.md
+    reason: >-
+      Generic troubleshooting tip or explicit 'never hard-code tokens' security 
+      reminder, not token-handling code.
+
+  - hash: sha256:307739ca9489c1852508501836110dc0f964cd2c4f347a4762d01d0a151790d1
+    rule_id: EA4
+    file: foundry-agent/create/scripts/smoke_test_gpt_live.py
+    reason: >-
+      Sets max_retries=0 on a scoped smoke-test client that already has its own asyncio 
+      timeout, deliberately disabling retries for deterministic test timing; this 
+      reduces, not removes, resource-consumption bounds.
+
+  - hash: sha256:a2bc5199b46ddb65c8ea3d7fe38372eb12f977db71f034d64781a560dd5ad515
+    rule_id: EA4
+    file: foundry-agent/create/scripts/smoke_test_gpt_live.py
+    reason: >-
+      Sets max_retries=0 on a scoped smoke-test client that already has its own asyncio 
+      timeout, deliberately disabling retries for deterministic test timing; this 
+      reduces, not removes, resource-consumption bounds.
+
+  - hash: sha256:617d8cc360ac4ced2c6a92a6cd8c70d0ff60261e565e777468b0fc0b92757736
+    rule_id: AST4
+    file: foundry-agent/create/scripts/smoke_test_voice.py
+    reason: >-
+      subprocess call uses a fixed argument list (no shell=True, no string 
+      interpolation of untrusted input) to invoke the Azure CLI; no command-injection 
+      vector.
+
+  - hash: sha256:754013695024ca07c3132b3576ffdb7d9af31e72151e689b3c0cb76bae46746b
+    rule_id: EA2
+    file: foundry-agent/deploy/deploy.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:c9e1985499be46d5801a210f9028858df4c76466899ba22b6e253f158f1101a0
+    rule_id: EA2
+    file: foundry-agent/deploy/references/container-deploy.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:f3817fab31796cadb4e4e9df63fa8c2ea5c152dd5b5303ba258dbbea966e425b
+    rule_id: E5
+    file: foundry-agent/eval-datasets/references/generate-seed-dataset.md
+    reason: >-
+      Uploads the user's own locally-generated dataset to the storage account already 
+      connected to their own Foundry project, authenticated with their own 
+      identity/key; not exfiltration to an external bucket.
+
+  - hash: sha256:77e890cb3ab31f2c5937390d224dfc0d86cae4e2ca7bcae0f306f8730259a648
+    rule_id: E5
+    file: foundry-agent/eval-datasets/references/generate-seed-dataset.md
+    reason: >-
+      Uploads the user's own locally-generated dataset to the storage account already 
+      connected to their own Foundry project, authenticated with their own 
+      identity/key; not exfiltration to an external bucket.
+
+  - hash: sha256:75990f3fdad7bbfa8b18654275740e1a46529b1fd384999e19343c3e03eb3e2f
+    rule_id: E5
+    file: foundry-agent/eval-datasets/references/trace-to-dataset.md
+    reason: >-
+      Uploads the user's own locally-generated dataset to the storage account already 
+      connected to their own Foundry project, authenticated with their own 
+      identity/key; not exfiltration to an external bucket.
+
+  - hash: sha256:8dc8cea3f86f1b8ada8d2cf166bffb9d1df8d4c313ba2950bf366868c5293ce9
+    rule_id: EA2
+    file: foundry-agent/insights/insights.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:c5d0044faee7ba213757c8c8f3f6cc5a97c5dc003911848a3b41ee104a215af8
+    rule_id: TM1
+    file: foundry-agent/invoke/references/file-operations.md
+    reason: >-
+      Documentation example of a destructive CLI command, immediately followed by an 
+      explicit safety caveat restricting when the dangerous flag may be used; not a 
+      live unguarded invocation.
+
+  - hash: sha256:9266663bc2860d0637232d705afd81304e88b5c33d3e732258b3eeeca6628db4
+    rule_id: TM1
+    file: foundry-agent/invoke/references/file-operations.md
+    reason: >-
+      Documentation example of a destructive CLI command, immediately followed by an 
+      explicit safety caveat restricting when the dangerous flag may be used; not a 
+      live unguarded invocation.
+
+  - hash: sha256:bc35d0c2e7f5d38103605e0d681133f951c4f3b34ac5536c84e0b7e955eb708f
+    rule_id: P6
+    file: foundry-agent/observe/observe.md
+    reason: >-
+      Discusses enforcing the custom evaluator's structured output *format* contract 
+      (result/reason schema), not exposing system prompts or hidden instructions.
+
+  - hash: sha256:4beed4148172088e9fed4bcd34de6421fa80a14196c43a305003be98e832a0a7
+    rule_id: EA2
+    file: foundry-agent/observe/references/deploy-and-setup.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:99646e96d181be11a0dd15475eb77dbba7d127985f9ad46c621f3b682f194707
+    rule_id: EA2
+    file: foundry-agent/observe/references/evaluation-suite-generation.md
+    reason: >-
+      The surrounding text is a MANDATORY instruction to ask the user first ('Do not 
+      call ... without asking the user first'); exact opposite of an autonomy bypass.
+
+  - hash: sha256:f13241983c3838b5c7d7c0f6cc7d64bc250c0b25a916a3c76e8ccca75a3a4b2b
+    rule_id: EA2
+    file: foundry-agent/observe/references/evaluation-suite-generation.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:21ad31e703725410c0c508f946cf7deb6497ea3df3639b114a7d2cbbb573083b
+    rule_id: P6
+    file: foundry-agent/observe/references/evaluation-suite-generation.md
+    reason: >-
+      Discusses enforcing the custom evaluator's structured output *format* contract 
+      (result/reason schema), not exposing system prompts or hidden instructions.
+
+  - hash: sha256:6a7d81e4895b68a79903cbb85c275d5b455ee8cdfab6a2aaf13b79e965c5763a
+    rule_id: P6
+    file: foundry-agent/observe/references/evaluation-suite-generation.md
+    reason: >-
+      Discusses enforcing the custom evaluator's structured output *format* contract 
+      (result/reason schema), not exposing system prompts or hidden instructions.
+
+  - hash: sha256:5c979b791c2e7d13d195a36d297afc44a631cb89e1b16b0733407f0366d8f100
+    rule_id: EA2
+    file: foundry-agent/routine/routine.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:23337f5ab56a363083b09118003569d8d547b439aeff96a296e967e3579ee332
+    rule_id: E1
+    file: foundry-agent/toolbox/references/test-endpoint.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:22ec75a6c4a62f4e73ba9351c8ccc3c2e692189ac65aa118ff7561b2cab5780b
+    rule_id: E1
+    file: foundry-agent/toolbox/references/test-endpoint.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:f38b76688b6b6a280f4795ec38b50ac524ee79a6cc1238e829d12be518cc9566
+    rule_id: SC2
+    file: foundry-agent/toolbox/references/test-endpoint.md
+    reason: >-
+      curl call testing the user's own deployed Foundry toolbox/OpenAPI endpoint with a 
+      token they just acquired; no remote code is downloaded or executed, and the 
+      response is piped to a formatter, not a shell.
+
+  - hash: sha256:639108aaa34cdf6c5c897cbb8940cb533b8784c709139f350e020e1d2262b59f
+    rule_id: E1
+    file: foundry-agent/toolbox/references/test-endpoint.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:42422ae0dcc85285c93b2b031b64c2b0ee9ebd549f25345900d9c929c5f1d452
+    rule_id: SC2
+    file: foundry-agent/toolbox/references/test-endpoint.md
+    reason: >-
+      curl call testing the user's own deployed Foundry toolbox/OpenAPI endpoint with a 
+      token they just acquired; no remote code is downloaded or executed, and the 
+      response is piped to a formatter, not a shell.
+
+  - hash: sha256:b7663cae907ef42c242a05942ff4a80281ed7447a2ed6f00adec1c419b66db3d
+    rule_id: E1
+    file: foundry-agent/toolbox/references/test-endpoint.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:99e42f1c6f74a84190e7d20f9e6733835ad223224167553d5c9f3cdc5edf9d67
+    rule_id: SC2
+    file: foundry-agent/toolbox/references/test-endpoint.md
+    reason: >-
+      curl call testing the user's own deployed Foundry toolbox/OpenAPI endpoint with a 
+      token they just acquired; no remote code is downloaded or executed, and the 
+      response is piped to a formatter, not a shell.
+
+  - hash: sha256:2d97b508ecb4d9d9bd7c064a59e0c89ebf46d3cd943b6fd5a491e5f86e1afe90
+    rule_id: E1
+    file: foundry-agent/toolbox/references/tool-azure-ai-search.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:c166bf5da578555193fcc78a2e1e9970055b4f6dcf23a2f401abb14c8a1ad8c9
+    rule_id: E1
+    file: foundry-agent/toolbox/references/tool-azure-ai-search.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:2ebf7def12baf068adf17653f20e2d6bc548f74f53346479d1cefff54765ca30
+    rule_id: E1
+    file: foundry-agent/toolbox/references/tool-code-interpreter.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:6a5d7fb8e0b5a6148635a7f2cd00465cf76bb0021b1174853d64c72d1b58f510
+    rule_id: E1
+    file: foundry-agent/toolbox/references/tool-file-search.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:1333c0f58c563fd8c08af6abb36ef2e96244fce3cbb06138c7c8eaccdb56fee4
+    rule_id: E1
+    file: foundry-agent/toolbox/references/tool-mcp-agent-identity.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:9687773502dfb9f0641d0341c9eb552524b3869bc1566731ff5b715911ee83dc
+    rule_id: E1
+    file: foundry-agent/toolbox/references/tool-mcp-key-auth.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:aa4cce187f722da2b10a97ddc30c83ab48fb1134b2302637bae4596e52e43143
+    rule_id: E1
+    file: foundry-agent/toolbox/references/tool-mcp-managed-oauth.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:8785a4be325b499bfbcb92c5786163e023a36af7c2bef57554695d93f5dfe753
+    rule_id: E1
+    file: foundry-agent/toolbox/references/tool-openapi.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:350c3446193f72aa4bd2f79fa84e42e77ef673cd8ba57869205b500d0a587f81
+    rule_id: SC2
+    file: foundry-agent/toolbox/references/tool-openapi.md
+    reason: >-
+      curl call testing the user's own deployed Foundry toolbox/OpenAPI endpoint with a 
+      token they just acquired; no remote code is downloaded or executed, and the 
+      response is piped to a formatter, not a shell.
+
+  - hash: sha256:b739332007358c8ccd299b68e1e4decd3c7a64299fa5e77e48b3e5475c2dfd16
+    rule_id: EA2
+    file: foundry-agent/toolbox/references/tool-work-iq.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:485151171c56a6adf6d520263db4a7c21fbbe05e27de9eb13277440e4db05c32
+    rule_id: E1
+    file: foundry-agent/toolbox/references/tool-work-iq.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:f38431f2aa16334eecaaa00599551ec23f1cec5bf34eed36e65b06789b4668a3
+    rule_id: SC2
+    file: foundry-agent/toolbox/references/tool-work-iq.md
+    reason: >-
+      curl call testing the user's own deployed Foundry toolbox/OpenAPI endpoint with a 
+      token they just acquired; no remote code is downloaded or executed, and the 
+      response is piped to a formatter, not a shell.
+
+  - hash: sha256:d3deb6b02fb1cbfd5a3d846ab31a4db9841ae1087706c9c5e1fe357ccab5a4a0
+    rule_id: E1
+    file: foundry-agent/toolbox/scripts/get-catalog-inputs.ps1
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:560c17848cc572b0fb2e5c5c0a8173a3f4eed13d1928450891245f069d45564f
+    rule_id: E1
+    file: foundry-agent/toolbox/scripts/get-catalog-inputs.sh
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:35637731120e79b35309da25222794d2d21b426aed79c5b004bb0a0286c284ce
+    rule_id: E1
+    file: foundry-agent/toolbox/scripts/get-catalog-inputs.sh
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:7cdbe605ff030b2296463f9871fc01f484b0c565667f95083833761a83980d0c
+    rule_id: EA2
+    file: foundry-agent/toolbox/toolbox.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:dc6665fdef0ecc547022481f989c0262cc9ee6f82f2871c6e879382bc174a096
+    rule_id: E4
+    file: foundry-agent/trace/references/conversation-detail.md
+    reason: >-
+      KQL query step against the user's own Application Insights telemetry to inspect 
+      conversation spans for debugging; data stays inside the user's own observability 
+      resource, not leaked externally.
+
+  - hash: sha256:6cd0272288d783d5ae10115aa7ca8e8146dbcc288385498aff504a4d2eb82969
+    rule_id: P7
+    file: foundry-agent/validate/validate.md
+    reason: >-
+      Instructs the agent to preserve exact rule metadata fields verbatim when 
+      generating a compliance report; about field integrity, not extracting a system 
+      prompt via rephrasing.
+
+  - hash: sha256:beca0c398922be7451de2134bdcf5414f1a4cd586cc78db9ce00babe7b351d6d
+    rule_id: AS2
+    file: models/deploy-model/SKILL.md
+    reason: >-
+      Plain-text mention of an MCP tool's *name* in the skill's own frontmatter routing 
+      description ('use X MCP tool instead'); no MCP config file is read.
+
+  - hash: sha256:cf1e9554d4fa1c32a99dde1a38e7866ac7128273c43bba4c549ccdc994400517
+    rule_id: EA2
+    file: models/deploy-model/customize/SKILL.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:31b1a6794d01d6f88752230a08c3a8d85b462b0247f57afbc5da7bf6971afd29
+    rule_id: PE1
+    file: project/create/create-foundry-project.md
+    reason: >-
+      Matched markdown bold-close synt589tax ('**Role permissions:**') adjacent to the 
+      word 'permissions:'; no permissions manifest or wildcard grant exists at this 
+      line.
+
+  - hash: sha256:7ab534db32c2bb26b8e3fe78ba14f0f056940e01eedad470ceae848d5bddf07e
+    rule_id: EA2
+    file: quota/references/optimization.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:942f6cb735a3a82dec3dbec16c5f476172c3cb12319682daa0d8c623923b103f
+    rule_id: E1
+    file: quota/references/ptu-guide.md
+    reason: >-
+      Documentation example: curl call to the user's own Azure/Foundry resource, a 
+      localhost test server, or a third-party MCP server's own published endpoint (e.g. 
+      GitHub Copilot's MCP endpoint), using placeholder credentials; not a live 
+      exfiltration path.
+
+  - hash: sha256:08b17486c619d5456d5284c691b49cea048bd83d6eef63e533e1b4e7c7404e7d
+    rule_id: EA2
+    file: references/standard-agent-setup.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:21c81b61c8c5d53905e20c1c7759b59820c750352a7581925bdef5a80d22398d
+    rule_id: EA2
+    file: resource/private-network/references/deploy.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:58176cb9c758c49626a74a5048e2e95cbbbbd4c91019f1da3c532f5e25728192
+    rule_id: EA2
+    file: resource/private-network/references/vpn-dns-setup.bicep
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+  - hash: sha256:34e9cf0709bfafd27ba151229d064a822c4fe8b8afd3548e62ab7ed7e0570c94
+    rule_id: EA2
+    file: resource/private-network/references/vpn-dns-setup.md
+    reason: >-
+      Negation/safeguard sentence ('do NOT do X without Y' or 'never overwrite without 
+      confirmation'), opposite of an autonomy bypass.
+
+{{ end -}}

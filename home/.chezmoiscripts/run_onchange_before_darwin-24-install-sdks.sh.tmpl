@@ -1,0 +1,35 @@
+{{- if and (eq .chezmoi.os "darwin") (has "dev" .tags) -}}
+#!/opt/homebrew/bin/bash
+
+set -euo pipefail
+
+source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+
+# SDKMAN internals are not set -u compatible (unguarded $ZSH_VERSION, $2, etc.)
+# Suspend nounset for the entire SDKMAN section; -e and pipefail remain active.
+set +u
+
+# Checked here, not in the template: script 20 may install SDKMAN after this file is rendered.
+sdkman_init="$HOME/.sdkman/bin/sdkman-init.sh"
+if ! command_exists sdk && [[ -s "$sdkman_init" ]]; then
+    print_message "info" "Sourcing SDKMAN! initialization script..."
+    # shellcheck source=/dev/null
+    source "$sdkman_init"
+fi
+
+if ! require_tools sdk; then
+    exit 1
+fi
+
+print_message "info" "Installing packages using SDKMAN!..."
+# Get the latest list of available SDKs
+sdk update
+{{- $groups := includeTemplate "package-layer-items" (merge (dict "key" "sdkman") .) | fromJson }}
+{{- range $groups }}
+# Install {{ .category }} SDKs
+{{ range .items -}}
+sdk install {{ . }}
+{{ end -}}
+{{- end }}
+set -u
+{{ end -}}

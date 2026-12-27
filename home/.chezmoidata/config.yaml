@@ -1,0 +1,85 @@
+# Machine-specific configuration, consumed by chezmoi templates and scripts.
+#
+# One top-level section below, documented immediately above it:
+#   machines - Per-machine settings, keyed by machine-name pattern.
+
+
+# machines - Per-machine settings, keyed by machine-name pattern.
+#
+# The machine name is obtained from the `machine-name` template, which returns:
+#   - macOS:   Output of `scutil --get "ComputerName"`
+#   - Linux:   Static hostname from hostnamectl
+#   - Windows: System hostname from DNS
+#
+# Patterns are matched using substring matching (contains), so:
+#   "MacBook Pro" matches "MacBook Pro", "HAL 9000's MacBook Pro", "Work MacBook Pro", etc.
+#   "Mac mini" matches "Mac mini", "NotTheITDept Mac mini", "Office Mac mini", etc.
+#
+# If no pattern matches, templates return empty strings and scripts will skip
+# machine-specific operations gracefully.
+#
+# Per-machine properties:
+#
+# brewfile          - Specifies the Homebrew Brewfile to use for that machine.
+#                     These are located in the brewfiles/ directory within the
+#                     chezmoi source directory and the machine's brewfile is
+#                     symlinked to $HOME/Brewfile during setup.
+#
+# secret_entries    - Machine-specific secret entry mappings.
+#                     Maps logical names (e.g., "ssh") to the actual secret
+#                     entry name for that secret on this machine. (This is
+#                     useful when different machines share the same secret
+#                     backend but have different entries for the same purpose.)
+#
+# claude_envs       - List of Claude environment directory paths for this machine.
+#                     Each entry MUST match the pattern ~/.claude-<name> (e.g., "~/.claude-work").
+#                     Non-conforming entries cause chezmoi apply/diff/cat to fail at template-render
+#                     time with a precise error message naming the offending entry.
+#
+# claude_default    - Which claude-* environment the shell should export CLAUDE_CONFIG_DIR to by
+#                     default on this machine (e.g., "claude-work", "claude-personal").
+#                     MUST equal "claude-<name>" for some <name> derived from claude_envs.
+#                     A mismatch causes chezmoi apply/diff/cat to fail at template-render time.
+#                     If omitted, no default export is created and `claude` uses whatever
+#                     CLAUDE_CONFIG_DIR is already set in the shell.
+#
+# syncthing_folders - Syncthing folders to configure on this machine: either an inline list
+#                     (same entry schema as the `syncthing_shared_folders` key in
+#                     `.chezmoidata/syncthing.yaml`), or a bare string naming a top-level
+#                     chezmoi data key to resolve dynamically at template-render time (e.g.
+#                     `syncthing_shared_folders`). The setup script (position 94) resolves the
+#                     reference, then adds missing folders and reconciles versioning and ignore
+#                     patterns on every `chezmoi apply`. Device sharing is managed separately
+#                     via the Syncthing Web UI.
+#
+machines:
+  MacBook Pro:
+    brewfile: mbp-brewfile
+    claude_default: claude-work
+    claude_envs:
+      - '~/.claude-bedrock'
+      - '~/.claude-personal'
+      - '~/.claude-work'
+    secret_entries:
+      ssh: SSH (MacBook Pro)
+    syncthing_folders: syncthing_shared_folders
+  Mac Studio:
+    brewfile: studio-brewfile
+    claude_default: claude-personal
+    claude_envs:
+      - '~/.claude-personal'
+      - '~/.claude-work'
+    secret_entries:
+      ssh: SSH (Mac Studio)
+    # Same folders as MacBook Pro — see the `syncthing_shared_folders` key in
+    # `.chezmoidata/syncthing.yaml`.
+    syncthing_folders: syncthing_shared_folders
+    cloudflare_tunnels:
+      - name: dev-service
+        id: f2ab9336-44f9-4bfc-8c2e-5696fc9bc2e4
+        service: http://localhost:8000
+        keepassxc_entry: Cloudflare Tunnel # its "Tunnel Hostname" attribute is the public address
+  Mac mini:
+    brewfile: mac-mini-brewfile
+    secret_entries:
+      ssh: SSH (Mac mini)

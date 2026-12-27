@@ -1,0 +1,109 @@
+on: [push, workflow_dispatch]
+
+name: CI
+
+jobs:
+
+  lint_invariants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@main
+
+      - name: Check script position numbers are unique
+        shell: bash
+        run: |
+          # Filenames in home/.chezmoiscripts/ encode execution order as a number
+          # (see home-scripts.md): darwin-NN-description, or darwin-NN-M-description
+          # for an unambiguous sub-order within slot NN. A filename that doesn't match
+          # this shape fails loudly below instead of silently dropping out of the
+          # check; a duplicate order key makes run order ambiguous.
+          names="$(ls home/.chezmoiscripts/)"
+          bad="$(printf '%s\n' "$names" | grep -vE 'darwin-[0-9]+(-[0-9]+)?-')" || true
+          if [ -n "$bad" ]; then
+            echo "❌ Unparseable script filename(s) (expected .../darwin-NN[-M]-description...):"
+            echo "$bad"
+            exit 1
+          fi
+          keys="$(printf '%s\n' "$names" | sed -nE 's/^.*darwin-([0-9]+(-[0-9]+)?)-.*$/\1/p')"
+          dupes="$(printf '%s\n' "$keys" | sort | uniq -d)"
+          if [ -n "$dupes" ]; then
+            echo "❌ Duplicate script position number(s):"
+            echo "$dupes"
+            exit 1
+          fi
+          echo "✅ All script position numbers are unique"
+
+      - name: Check Homebrew trusted-list covers all third-party taps/formulae
+        shell: bash
+        run: |
+          # CLAUDE.md invariant: every third-party tap, and every brew/cask
+          # installed from a third-party tap (owner/tap/formula form), must
+          # also appear in packages.darwin.trusted or it silently installs
+          # without `trusted: true` in the generated Brewfile (see
+          # run_onchange_before_darwin-23-install-packages.sh.tmpl).
+          yq -o=json home/.chezmoidata/packages.yaml > /tmp/packages.json
+          result="$(jq -r '
+            .packages.darwin as $d
+            | ($d.trusted) as $trusted
+            | [ $d | .. | objects | .taps? // empty | .[]? ] as $taps
+            | [ $d | .. | objects | (.brews? // [], .casks? // [])[]? | select(contains("/")) ] as $slashed
+            | ($taps + $slashed | unique) as $need
+            | ($need - $trusted) as $missing
+            | ($trusted - $need) as $extra
+            | {missing: $missing, extra: $extra}
+          ' /tmp/packages.json)"
+          missing="$(echo "$result" | jq -r '.missing[]')"
+          extra="$(echo "$result" | jq -r '.extra[]')"
+          status=0
+          if [ -n "$missing" ]; then
+            echo "❌ Third-party tap/formula missing from packages.darwin.trusted:"
+            echo "$missing"
+            status=1
+          fi
+          if [ -n "$extra" ]; then
+            echo "❌ packages.darwin.trusted has entries not used by any tap/brew/cask:"
+            echo "$extra"
+            status=1
+          fi
+          if [ "$status" -eq 0 ]; then
+            echo "✅ trusted list exactly matches third-party taps/formulae in use"
+          fi
+          exit "$status"
+
+  ts_plugin_lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@main
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: extractions/setup-just@v4
+
+      - name: Install the claude CLI
+        shell: bash
+        run: |
+          # Native installer (not npm): no Node.js requirement, and it keeps
+          # itself updated the same way a local dev machine's claude CLI does,
+          # so this step is intentionally left unpinned to a version. It
+          # places a symlink under ~/.local/bin, which this runner's PATH
+          # doesn't include by default -- add it explicitly.
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Verify claude CLI is on PATH
+        run: claude --version
+
+      - name: just lint-ts-ci (chezmoi-tooling-guard)
+        run: |
+          # `claude plugin test .` (part of lint-ts-ci) needs no credentials --
+          # confirmed by running it with ANTHROPIC_API_KEY/CLAUDE_CODE_OAUTH_TOKEN
+          # unset and a nonexistent HOME: it still passed all tests, since it
+          # runs the mod's hooks against a mocked tool-call interface, never a
+          # real model. No secret is added to this job on purpose.
+          #
+          # lint-ts-ci, not lint-ts: typecheck-ts needs the plugin's ambient
+          # claude-code .d.ts, which (per the plugin's own types/ .gitignore
+          # comment) is written only by loading the plugin in an interactive
+          # Claude Code session -- confirmed by this job's own first real run,
+          # which failed on exactly that (TS2688, type roots not found).
+          just lint-ts-ci

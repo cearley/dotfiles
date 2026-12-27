@@ -1,0 +1,334 @@
+packages:
+  darwin:
+    # INVARIANT: every third-party tap/formula that appears in any category below
+    # must also appear here, or it will install without `trusted: true` in the Brewfile.
+    trusted:
+    - 'buo/cask-upgrade'               # Tap for upgrading outdated Homebrew Casks with `brew cu` command
+    - 'isen-ng/dotnet-sdk-versions'    # Tap for managing multiple .NET SDK versions on macOS
+    - 'itspriddle/brews'               # Tap for the ical-guy formula
+    - 'itspriddle/brews/ical-guy'      # CLI for querying macOS calendar events, outputting JSON
+    - 'jundot/omlx'                    # Tap for the omlx formula
+    - 'jundot/omlx/omlx'               # MLX-based CLI, built with its Metal-accelerated custom kernel
+    - 'localstack/tap'                 # Homebrew tap for LocalStack, a fully functional local AWS cloud stack
+    - 'localstack/tap/localstack-cli'  # LocalStack CLI
+    - 'manaflow-ai/cmux'               # Tap for the cmux formula
+    - 'manaflow-ai/cmux/cmux'          # Ghostty-based terminal with vertical tabs and notifications for AI coding agents
+    - 'microsoft/mssql-release'        # Tap for Microsoft SQL Server tools
+    - 'microsoft/mssql-release/msodbcsql18' # Microsoft ODBC Driver 18 for SQL Server
+    - 'microsoft/mssql-release/mssql-tools18' # Microsoft SQL Server Command Line Tools (sqlcmd and bcp)
+    - 'oven-sh/bun'                    # Required for the oven-sh/bun/bun formula
+    - 'oven-sh/bun/bun'                # Fast all-in-one JavaScript runtime, bundler, transpiler and package manager
+    - 'postrv/narsil'                  # Tap for the narsil-mcp formula
+    - 'postrv/narsil/narsil-mcp'       # MCP server for code analysis and security scanning
+    - 'qltysh/tap'                     # Homebrew tap for Qlty CLI (successor to Code Climate)
+    - 'qltysh/tap/qlty'                # Qlty CLI (successor to Code Climate)
+    - 'specstoryai/tap'                # Tap for the specstory formula
+    - 'specstoryai/tap/specstory'      # A Claude Code wrapper that saves conversation history to markdown
+    - 'supabase/tap'                   # Tap for the supabase formula
+    - 'supabase/tap/supabase'          # Supabase CLI
+
+    taps:
+    - 'isen-ng/dotnet-sdk-versions'
+    - 'buo/cask-upgrade'
+
+    # Core packages (always installed)
+    core:
+      taps:
+      - 'oven-sh/bun'                  # Required for the oven-sh/bun/bun formula
+      brews:
+      - 'aria2'                        # Download with resuming and segmented downloading
+      - 'atuin'                        # Improved shell history for zsh, bash, fish and nushell
+      - 'awscli'                       # Official Amazon AWS command-line interface
+      - 'bat'                          # Clone of cat(1) with syntax highlighting and Git integration
+      - 'chezmoi'                      # Manage your dotfiles across multiple diverse machines, securely
+      - 'direnv'                       # Load/unload environment variables based on $PWD
+      - 'fd'                           # Simple, fast and user-friendly alternative to find
+      - 'fzf'                          # Command-line fuzzy finder written in Go
+      - 'git'                          # Distributed revision control system
+      - 'gitleaks'                     # Secret scanner, run before every commit (see dot_gitconfig.tmpl)
+      - 'jq'                           # Lightweight and flexible command-line JSON processor
+      - 'lsd'                          # Clone of ls with colorful output, file type icons, and more
+      - 'mas'                          # Mac App Store command-line interface
+      - 'neovim'                       # Ambitious Vim-fork focused on extensibility and agility
+      - 'oven-sh/bun/bun'              # Fast all-in-one JavaScript runtime, bundler, transpiler and package manager
+      - 'pwgen'                        # Password generator
+      - 'python3'                      # Python programming language interpreter
+      - 'rclone'                       # Rsync for cloud storage
+      - 'ripgrep'                      # Fast search tool for the command line
+      - 'tree'                         # Display directories as trees (with optional color/HTML output)
+      - 'yq'                           # YAML/JSON/XML processor - like jq but for YAML
+      - 'zoxide'                       # Shell extension to navigate your filesystem faster
+      casks:
+      - 'appcleaner'                   # Application uninstaller
+      - 'dropbox'                      # Client for the Dropbox cloud storage service
+      - 'font-hack-nerd-font'          # Hack Nerd Font (Hack) - [no description]
+      - 'font-meslo-lg-nerd-font'      # MesloLG Nerd Font families (Meslo LG) - [no description]
+      - 'fuse-t'                       # Kext-less implementation of FUSE
+      - 'google-drive'                 # Client for the Google Drive storage service
+      - 'grandperspective'             # Graphically shows disk usage within a file system
+      - 'iterm2'                       # Terminal emulator as alternative to Apple's Terminal app
+      - 'keepassxc'                    # Password manager app
+      - 'lulu'                         # Open-source firewall to block unknown outgoing connections
+      - 'zoom'                         # Video communication and virtual meeting platform
+      mas:
+      - '"The Unarchiver", id: 425424353'
+
+    # Packages that are very specific to my personal setup (personal tag)
+    personal:
+      brews:
+      - 'syncthing'
+      casks:
+      - 'chronoagent'
+      - 'chronosync'
+      - 'cryptomator'
+      - 'discord'
+      - 'etrecheckpro'
+      - 'grammarly-desktop'
+      - 'jump-desktop-connect'
+      - 'logi-options+'
+      - 'onyx'
+      - 'powerphotos'                  # Mac app for managing duplicate photos across libraries
+      - 'slack'
+      - 'utm'                          # Virtual machine app for running other operating systems on Apple Silicon Macs
+      mas:
+      - '"ASUS Device Discovery", id: 995124504'
+      - '"ASUS Firmware Restoration", id: 1020519014'
+      - '"Grammarly for Safari", id: 1462114288'
+      - '"Kindle", id: 302584613'
+      - '"Tabby - Classic", id: 6746771292'
+
+    # Optional development packages (dev tag)
+    dev:
+      taps:
+      - 'localstack/tap'
+      - 'qltysh/tap'                   # Qlty CLI (successor to Code Climate)
+      brews:
+      - 'ack'
+      - 'act'
+      - 'age'                          # Simple, modern file-encryption tool used to decrypt SOPS-encrypted repo secrets
+      - 'alloy-analyzer'               # Open-source language and analyzer for software modeling
+      - 'aws-cdk'                      # AWS Cloud Development Kit for defining cloud infrastructure in code
+      - 'aws-sam-cli'
+      - 'bash'
+      - 'bats-core'
+      - 'cfn-lint'
+      - 'checkmake'
+      - 'cloudflared'
+      - 'dagger'
+      - 'frum'
+      - 'gh'
+      - 'git-delta'
+      - 'git-gui'
+      - 'github-markdown-toc'
+      - 'go'
+      - 'golangci-lint'
+      - 'gopls'
+      - 'graphviz'
+      - 'http-server'
+      - 'hugo'
+      - 'just'                         # Command runner for per-project recipes (justfile)
+      - 'localstack/tap/localstack-cli'
+      - 'lynis'
+      - 'nuget'
+      - 'pandoc'                       # Markdown/doc converter; paired with typst below for lightweight PDF generation (no LaTeX distro needed)
+      - 'pipx'
+      - 'pkgconf'
+      - 'qltysh/tap/qlty'              # Code quality CLI: linting, formatting, security (successor to Code Climate)
+      - 'shellcheck'                   # Static analysis tool for shell scripts
+      - 'shfmt'                        # Shell script formatter (used by shell-template-lint)
+      - 'snyk-cli'
+      - 'sops'                         # Encrypts/decrypts structured and binary secrets using age/PGP/KMS backends
+      - 'sqlite'
+      - 'typst'                        # Modern typesetting engine; used as pandoc's PDF engine (`pandoc --pdf-engine=typst`) to avoid the heavy basictex/LaTeX cask
+      casks:
+      - 'azure-cli'                    # Formerly a homebrew-core formula; now ships as a cask
+      - 'db-browser-for-sqlite'
+      - 'docker-desktop'
+      - 'dotnet-sdk10-0-200'
+      - 'dotnet-sdk10'
+      - 'google-chrome'
+      - 'gitbutler'
+      - 'jetbrains-toolbox'
+      - 'nosql-workbench'
+      - 'visual-studio-code'
+      mas:
+      - '"JWT Inspector", id: 1559670160'
+      sdkman: # Note that sdkman is installed only if the dev tag is present
+      - "java 25-tem"
+      - "java 8.0.462-zulu"
+      - "liquibase"
+      cargo: # Rust crates via cargo install (requires dev tag for Rust toolchain)
+      - 'cargo-update'                 # cargo install-update command for updating installed crates
+      bun: # npm-compatible packages installed globally via bun
+      - 'aws-cdk-local'                # cdklocal: wraps aws-cdk CLI to target LocalStack
+      - 'azure-functions-core-tools@4' # func: Azure Functions CLI (Homebrew tap disabled by GitHub)
+      - 'bashunit'                     # Bash unit testing framework (shell-template-lint test suites)
+      uv: # Python tools installed via uv tool install
+      - 'aws-sam-cli-local'            # samlocal: wraps aws-sam-cli to target LocalStack
+
+    # Optional AI packages (ai tag)
+    ai:
+      taps:
+      - 'itspriddle/brews'
+      - 'jundot/omlx'
+      - 'manaflow-ai/cmux'
+      - 'postrv/narsil'
+      - 'specstoryai/tap'
+      - 'supabase/tap'
+      brew_args:
+        jundot/omlx/omlx:
+        - 'with-custom-kernel'          # Requires the Metal compiler toolchain (see darwin-22)
+      tap_urls:
+        jundot/omlx: 'https://github.com/jundot/omlx' # Repo is named "omlx", not "homebrew-omlx", so brew's tap-name convention can't find it; needs an explicit clone URL
+      brews:
+      - 'beads'                        # Memory upgrade for your coding agent
+      - 'block-goose-cli'              # Open source, extensible AI agent that goes beyond code suggestions
+      - 'github-mcp-server'            # GitHub Model Context Protocol server for AI tools
+      - 'itspriddle/brews/ical-guy'    # CLI for querying macOS calendar events, outputting JSON
+      - 'jundot/omlx/omlx'             # MLX-based CLI with Metal-accelerated custom kernel
+      - 'postrv/narsil/narsil-mcp'     # MCP server for code analysis and security scanning
+      - 'qwen-code'                    # AI-powered command-line workflow tool for developers
+      - 'specstoryai/tap/specstory'    # Claude Code wrapper that saves conversation history to markdown
+      - 'supabase/tap/supabase'        # Supabase CLI
+      bun:
+      - '--ignore-scripts --min-release-age=0 --no-fund --no-audit @earendil-works/pi-coding-agent'
+      - '@fission-ai/openspec@latest'  # AI-native system for spec-driven development
+      - '@oh-my-pi/pi-coding-agent'    # omp: oh-my-pi AI coding agent
+      - 'ralph-tui'                    # AI agent loop orchestrator TUI
+      casks:
+      - 'antigravity'                  # Antigravity AI agent desktop app
+      - 'antigravity-cli'              # Command-line interface for the Antigravity AI agent
+      - 'block-goose'                  # Open source, extensible AI agent that goes beyond code suggestions
+      - 'chatgpt'                      # OpenAI's ChatGPT desktop app
+      - 'claude'                       # Anthropic's official Claude AI desktop app
+      - 'herdr-app'                    # Herdr desktop app (its core, hc, is installed by script darwin-38)
+      - 'manaflow-ai/cmux/cmux'        # Ghostty-based terminal with vertical tabs and notifications for AI coding agents
+      #- 'copilot-cli'
+      - 'copilot-cli@prerelease'       # Brings the power of Copilot coding agent directly to your terminal
+      - 'github-copilot-app'           # GitHub Copilot desktop app
+      - 'google-gemini'                # Google's Gemini AI desktop app
+      - 'jan'                          # Offline AI chat tool
+      - 'ollama-app'                   # Get up and running with large language models locally
+      uv:
+      - "'basic-memory>=1,<2'"  # Quotes are shell syntax for the existing uv installer.
+      - "claude-monitor"
+      #- "hcom"
+      - "sniffly@latest"
+      - 'git+https://github.com/cearley/claude-session-index'
+      - "git+https://github.com/cearley/zsh-llm-suggestions"
+      - "--python 3.13 'skillspector[mcp]'"
+      agents:
+        claude_code:
+          mcp_servers: # Registered via `claude mcp add --scope user <name> -- <command...>`
+          - name: basic-memory
+            scope: user
+            command: basic-memory mcp
+          - name: openspec
+            scope: user
+            command: npx openspec-mcp --with-dashboard
+          skills: # Installed via `npx skills add <args> -g`
+          # Retain these four capabilities; BM 1.x contract guidance lives in
+          # the cearley/setup-memory-workflow repo (upstream examples may be stale).
+          - 'basicmachines-co/basic-memory-skills --skill memory-defrag'
+          - 'basicmachines-co/basic-memory-skills --skill memory-lifecycle'
+          - 'basicmachines-co/basic-memory-skills --skill memory-notes'
+          - 'basicmachines-co/basic-memory-skills --skill memory-schema'
+          - 'basicmachines-co/basic-memory-skills --skill memory-tasks'
+          - 'basicmachines-co/basic-memory-skills --skill memory-research'
+          # Pilot (openspec/changes/pilot-native-bm-checkpoint-chezmoi): native upstream
+          # checkpoint/orient/diagnostic skills, from the main basic-memory repo (not
+          # -skills) at commit 3e8a519 (confirmed present 2026-11-13).
+          - 'basicmachines-co/basic-memory --skill bm-checkpoint'
+          - 'basicmachines-co/basic-memory --skill bm-orient'
+          - 'basicmachines-co/basic-memory --skill memory-doctor'
+          - 'cearley/claude-session-index --skill session-index'
+          - 'herdrdev/herdr-core --skill herdr-core' # scoped by rules/herdr-core.md
+          - 'vercel-labs/skills --skill find-skills'
+          - 'microsoft/azure-skills --skill microsoft-foundry'
+          - 'specstoryai/agent-skills --skill specstory-guard'
+          - 'specstoryai/agent-skills --skill specstory-link-trail'
+          - 'specstoryai/agent-skills --skill specstory-organize'
+          - 'specstoryai/agent-skills --skill specstory-project-stats'
+          - 'specstoryai/agent-skills --skill specstory-session-summary'
+          - 'specstoryai/agent-skills --skill specstory-yak'
+          plugin_marketplaces: # Registered via `claude plugins marketplace add`
+          - 'wondelai/skills' # Wondelai's collection of skills
+          - 'microsoftdocs/mcp' # Microsoft Docs MCP marketplace
+          - 'https://github.com/Yeachan-Heo/oh-my-claudecode' # Oh My Claude code repository
+          - 'aws/agent-toolkit-for-aws' # Official AWS agent toolkit
+          - 'anthropics/skills' # Official skills from Anthropics
+          - 'anthropics/claude-plugins-official' # Official Claude plugins from Anthropics
+          - '$HOME/Business/time-tracking/claude-plugins' # Local timesheet-tools marketplace (separate repo, this machine only)
+          - '$HOME/.local/share/claude-plugins' # This repo's own local marketplace, deployed under home/dot_local/share/claude-plugins/
+          - 'cearley/hcom-hud' # hcom agent HUD mod (repo is its own marketplace, named hcom-hud)
+          plugins: # Installed via `claude plugins install`
+          - 'claude-code-setup@claude-plugins-official'
+          - 'claude-md-management@claude-plugins-official'
+          - 'chezmoi-tooling-guard@chezmoi-personal' # Replaces the retired claude-tooling-write-guard bash hook
+          - 'home-repo@chezmoi-personal' # Home-repo mod (replaces a local home-dir bin/vp helper); user scope so its child role loads in every repo
+          - 'ccenv-profile-guard@chezmoi-personal' # Replaces the retired claude-profile-mismatch-guard bash hook; mod authored in cearley/zsh-claude-env
+          - 'hcom-hud@hcom-hud' # hcom handle/status/unread band + /hcom roster pane; no-op outside hcom sessions
+          - 'oh-my-claudecode@omc'
+          - 'superpowers@claude-plugins-official'
+          - 'timesheet-tools@timesheet-tools'
+          # - 'example-skills@anthropic-agent-skills'  # removed 2026-08-21 /doctor: 5 lifetime uses, last Aug 2
+        # codex:
+        #   mcp_servers: []
+        #   skills: []
+        # gemini:
+        #   mcp_servers: []
+        #   skills: []
+        #   extensions: []
+
+    # Optional data science packages (datascience tag)
+    datascience:
+      brews:
+      - 'csvkit'
+      - 'pandoc'
+      - 'pdfly'
+      casks:
+      - 'basictex'
+      - 'cursor'
+      - 'miniforge'
+      - 'r-app'
+      - 'rstudio'
+
+    # Optional work packages (work tag)
+    work:
+      taps:
+      - 'microsoft/mssql-release'
+      brew_env:
+        HOMEBREW_ACCEPT_EULA: "Y"  # Required for msodbcsql18 and mssql-tools18
+      brews:
+      - 'microsoft/mssql-release/msodbcsql18'
+      - 'microsoft/mssql-release/mssql-tools18'
+      - 'vips'
+      casks:
+      - 'amazon-workspaces'
+      - 'box-drive'
+      - 'dotnet-sdk3-1-400'
+      - 'dotnet-sdk6-0-400'
+      - 'dotnet-sdk6'
+      - 'dotnet-sdk8-0-400'
+      - 'dotnet-sdk8'
+      - 'microsoft-auto-update'
+      - 'microsoft-teams'
+      - 'obsidian'
+      - 'postman'                      # API testing and development platform
+      - 'webex'
+      - 'whimsical'
+      - 'windows-app'
+      mas:
+      - '"Microsoft Excel", id: 462058435'
+      - '"Microsoft Outlook", id: 985367838'
+      - '"Microsoft Word", id: 462054704'
+      - '"Numbers", id: 361304891'
+      - '"OneDrive", id: 823766827'
+
+    # Optional mobile packages (mobile tag)
+    mobile:
+      casks:
+      - 'tunnelblick'
+      - 'wifi-explorer-pro'
+      mas:
+      - '"WireGuard", id: 1451685025'

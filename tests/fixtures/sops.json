@@ -1,0 +1,3 @@
+{
+  "_comment": "Optional overrides for decrypted plaintext, keyed by encrypted source file basename. Anything not listed here auto-generates mock:sops:<basename>."
+}

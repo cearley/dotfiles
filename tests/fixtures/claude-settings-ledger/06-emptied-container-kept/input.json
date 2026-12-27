@@ -1,0 +1,9 @@
+{
+  "skillOverrides": {
+    "old": "off"
+  },
+  "env": {
+    "X": "1"
+  },
+  "_chezmoiManaged": "{\"env\":{\"X\":\"1\"},\"skillOverrides\":{\"old\":\"off\"}}"
+}

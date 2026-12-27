@@ -1,0 +1,171 @@
+{{- if has "ai" .tags -}}
+---
+name: trim-claude-md
+description: Use when CLAUDE.md (or an AGENTS.md fallback) exceeds 200 lines, shows the Claude Code "large CLAUDE.md will impact performance" warning, or whenever the project's memory file feels bloated. Audits it against Anthropic's documented destination categories (rules, invariants, path-scoped rules, skills, hooks, docs, plans, auto memory) and proposes a multi-file reorganization before any write. Brand-agnostic, works on any project.
+argument-hint: <project-path-or-blank-for-cwd>
+---
+
+## What This Skill Does
+
+Trims a project's CLAUDE.md — or its AGENTS.md fallback, where that's what's actually loaded — down to the size and shape Anthropic explicitly recommends in [Claude Code memory docs](https://code.claude.com/docs/en/memory). The target is **under 200 lines per CLAUDE.md** — anything beyond consumes context and reduces adherence.
+
+This skill does NOT just delete content. It triages every section against the official destination categories and proposes WHERE each chunk should live (sometimes CLAUDE.md, more often `.claude/rules/`, `docs/`, or `plans/`).
+
+**Trigger phrases:** "trim claude.md", "claude.md is too large", "shrink CLAUDE.md", `/trim-claude-md`, or any conversation where the operator hits the "large CLAUDE.md will impact performance" warning.
+
+**Critical safety rule:** This skill NEVER silent-edits CLAUDE.md or any other project file. Every run produces a proposal first. The operator must explicitly approve before any write.
+
+Supporting detail (full destination-category table, a categorization-table example, recurring patterns from prior runs, authoring-rule boilerplate) lives in `reference.md`, in this skill's own directory — read the relevant section there when a step below points to it.
+
+---
+
+## Destination categories
+
+Every section of a CLAUDE.md belongs in exactly one of Anthropic's documented destination categories (rules, invariants, path-scoped rules, skills, hooks, docs, plans, auto memory). Full table with the "when to use" reasoning: `reference.md`.
+
+**Critical:** `@import` syntax does NOT reduce context. Imported files still load in full at launch. The only true context-saver is `.claude/rules/` with `paths:` frontmatter (loads only when matching files are touched) or skills (load only when invoked).
+
+---
+
+## Step 1: Gather Context
+
+Take the project path from `$ARGUMENTS` if provided, otherwise use the current working directory.
+
+1. Read the target project memory. Check **both** `<project>/CLAUDE.md` and `<project>/.claude/CLAUDE.md` — both are valid per the official docs. Don't stop after finding one: a project usually populates only one, but that's a convention, not a guarantee, and a stray second file is exactly the kind of thing worth surfacing in the audit. Also read `<project>/CLAUDE.local.md` if present (gitignored personal scope — still counts against load).
+2. Also check `<project>/AGENTS.md`. Claude Code reads it only as a fallback when no CLAUDE.md/CLAUDE.local.md is found in the directory tree above, unless a settings-level instruction-file option loads both together — don't assume which applies. Look for that setting in `<project>/.claude/settings.json` and `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`; if it's still unclear, ask the operator. If AGENTS.md exists but isn't actually being loaded, flag that in the audit as dead weight, not as something to trim for context size.
+3. Measure each file found to be in scope: lines, characters, sections, "as of YYYY-MM-DD" date references count.
+4. Read `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md` (user-level memory for *this* environment — never assume a bare `~/.claude/CLAUDE.md` path; if `$CLAUDE_CONFIG_DIR` is set, multiple Claude environments exist on this machine and each has its own) — note what's already there to avoid duplication.
+5. Note any CLAUDE.md files nested in subdirectories under `<project>` — these load on demand when Claude works in that subtree, so don't re-propose content that's already scoped correctly there.
+6. List existing destinations:
+   - `<project>/.claude/rules/*.md` (count + topics covered)
+   - `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/rules/*.md` (user-level, cross-project rules — note any that already cover a topic, so project content isn't proposed as a duplicate, and don't propose moving project-specific content there)
+   - `<project>/docs/*.md` (count + topics covered)
+   - `<project>/plans/*.md` (count, most recent date)
+   - Existing skills (`<project>/.claude/skills/` if any)
+7. Read `<project>/.claude/settings.json` if present — note existing hooks.
+
+Output: a one-screen audit. Lines, char count, anti-pattern count, destinations already in use, and which memory file(s) are actually active.
+
+From here on, "CLAUDE.md" means whichever file this step determined is actually active — `CLAUDE.md`, `.claude/CLAUDE.md`, or an `AGENTS.md` loaded as fallback.
+
+---
+
+## Step 2: Categorize Every Section
+
+Skim the "Heuristics from prior runs" section of `reference.md` before starting — they build intuition for the judgment calls below.
+
+Walk the CLAUDE.md heading by heading. For each section (top-level or sub-heading), apply this decision tree:
+
+### Decision tree per section
+
+1. **Is it a rule Claude must follow?** ("Never X", "Always Y", forbidden vocab, voice rules)
+   → KEEP in CLAUDE.md (rules section)
+
+2. **Is it an invariant about how the system works?** (source-of-truth claim, protected boundary, key file path)
+   → KEEP in CLAUDE.md (invariants section), but trim to one line if it's currently a paragraph
+
+3. **Does it apply ONLY when working in a specific area of the codebase?** (e.g., "When editing pillars/*.md, ...")
+   → MOVE to `.claude/rules/<topic>.md` with `paths:` frontmatter matching that area
+
+4. **Is it a multi-step procedure?** ("To set up X: 1. ..., 2. ..., 3. ...")
+   → MOVE to a skill (new or existing) OR to `docs/setup-<topic>.md` if one-time
+
+5. **Is it state / history?** ("As of <date>", "Current state", "Pipeline X shipped on Y")
+   → CUT. Move to commit message OR plans/. Replace with one-liner pointer if needed.
+
+6. **Is it a hard enforcement need?** ("Must run before commit", "Must validate before push")
+   → MOVE to a hook in `settings.json`. The CLAUDE.md instruction is unreliable; hooks are not.
+
+7. **Is it operational knowledge Claude could discover for itself?** (Build commands, debugging insights)
+   → CUT. Auto memory will accumulate these.
+
+8. **Is it a multi-paragraph description of a feature that has its own plan or doc?**
+   → CUT to a one-line pointer. The deep description lives in the plan/doc.
+
+### Anti-patterns to flag
+
+Scan for these explicit indicators that something doesn't belong in CLAUDE.md:
+
+- `as of YYYY-MM-DD` / `As of <date>` headings → state snapshot, almost always CUT
+- `## Current state` / `## Pipeline state` → snapshot, CUT
+- `Shipped X on Y date` paragraphs → history, CUT
+- Numbered setup steps ("1. Install X, 2. Configure Y, 3. Run Z") → MOVE to docs/skill
+- Token contract / schema descriptions that already exist as JSON files → CUT, point to the JSON
+- Multi-paragraph workflow / runbook descriptions → MOVE to skill or rule
+- Email setup / credentials setup / one-time auth flow → MOVE to `docs/setup-*.md`
+- Date references older than 6 months → flag for "still current?" review
+
+### Output of Step 2
+
+A categorization table: Section / Lines / Category / Action / Reasoning, one row per section. Example format in `reference.md`.
+
+---
+
+## Step 3: Produce the Plan
+
+Turn Step 2's categorization table into a plan: what moves where, what gets cut, and the resulting trimmed CLAUDE.md content, with a before/after line count. Present it for approval before writing anything — inline in the conversation for a small reorg, or as a scratch file if it's long.
+
+If this project already tracks structured change proposals or specs, or has its own planning workflow, draft this reorganization through that instead of inventing a one-off format — a CLAUDE.md restructuring is exactly the kind of cross-cutting change that process exists for.
+
+Summarize in one line: before/after line counts, file count, sections moved vs. cut. Ask for explicit approval.
+
+**STOP HERE.** Do not write any project files. Wait for the operator to approve the plan.
+
+---
+
+## Step 4: Execute on Approval
+
+Only when the operator explicitly approves:
+
+1. Re-read the approved plan (scratch file, conversation, or wherever Step 3 produced it).
+2. Write each proposed new file (`.claude/rules/*.md`, `docs/setup-*.md`, skill files, etc.).
+3. Overwrite `CLAUDE.md` with the trimmed content, ending with the authoring-rule boilerplate from `reference.md` so the file stays lean going forward.
+4. Update `settings.json` if hooks were proposed — if this environment has a dedicated skill for settings/hook changes, prefer it over a direct edit; otherwise edit directly, with explicit re-confirmation since it modifies existing hooks.
+5. Log the operation:
+   - Append a line to `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/trim-claude-md/audit.log`:
+     ```
+     <ISO date>\t<project>\t<before-lines>→<after-lines>\t<moved-sections-count>\t<cut-sections-count>
+     ```
+   - This is a learning log: across runs, the skill builds memory of what destinations operators accept.
+6. Print a final summary:
+   - Files written (with line counts)
+   - CLAUDE.md before/after
+   - Reminder: "Run `/memory` in Claude Code to verify the trimmed CLAUDE.md loads correctly. Verify any path-scoped rules by working on a matching file."
+7. Review the resulting diff, then suggest a commit message:
+   ```
+   CLAUDE.md trim: <before> → <after> lines, +<N> rules, +<M> docs
+   ```
+
+Do NOT auto-commit. Operator commits when ready.
+
+---
+
+## Self-improvement: review the audit log periodically
+
+Once a quarter, or after 5+ runs, review `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/trim-claude-md/audit.log`. Look for:
+
+- Sections that ALWAYS get cut → harden the cut rule (add to the anti-patterns list above)
+- Sections that ALWAYS get kept → harden the keep rule
+- Destinations that consistently get rejected → soften that proposal (maybe the move is wrong)
+- Recurring section names across projects → add to the "Heuristics from prior runs" list in `reference.md`
+
+When patterns emerge, edit the source — in this dotfiles repo that's `{{ .chezmoi.sourceDir -}}/dot_claude/skills/trim-claude-md/SKILL.md.tmpl` and `reference.md.tmpl` — then redeploy with `chezmoi apply`. If this skill was installed some other way (copied out of the repo, pulled from a skill marketplace, etc.), edit wherever its source actually lives and redeploy through whatever mechanism manages it there. The skill literally improves over time as it learns what operators accept.
+
+---
+
+## Multi-brand replication
+
+This skill is intentionally brand-agnostic. Same skill works for any project's CLAUDE.md — content workflows, SaaS codebases, personal projects, anything. The only project-specific knowledge it uses is what it reads from the project's actual files (CLAUDE.md, `.claude/rules/`, `plans/`).
+
+To use on a new project: just `cd <project>` and invoke `/trim-claude-md`.
+
+---
+
+## Important constraints
+
+- **Never silent-edit.** Always propose first, apply only on explicit approval.
+- **Never delete plans/ or git history.** CUT means remove from CLAUDE.md; the history goes to commit messages.
+- **Idempotent.** Re-running on an already-trimmed CLAUDE.md should propose few or zero changes.
+- **Honest about uncertainty.** If a section doesn't clearly fit a category, flag it for operator review rather than guessing.
+- **Don't introduce new infrastructure unless the project already uses it.** If the project has no `docs/` folder, propose creating one only if the operator agrees.
+{{ end -}}

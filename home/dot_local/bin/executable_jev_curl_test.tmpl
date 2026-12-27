@@ -1,0 +1,35 @@
+{{- if .has_keepassxc_db -}}
+#!/bin/bash
+set -euo pipefail
+
+# shellcheck source=/dev/null
+source "$HOME/.config/jev/openrouter.env"
+
+curl -X POST https://openrouter.ai/api/v1/systemone \
+    -H "authorization: Bearer ${OPENROUTER_API_KEY:?not set in ~/.config/jev/openrouter.env}" \
+    -H "content-type: application/json" \
+    -d '{
+    "model": "~typesafe/jev-latest",
+    "state": {},
+    "questions": {
+      "tier": {
+        "type": "choice",
+        "instructions": "Which is the cheapest tier that can complete this coding task well?",
+        "criteria": {
+          "fast": "Mechanical and local work.",
+          "balanced": "Ordinary engineering work.",
+          "deep": "Hard or high-stakes work."
+        }
+      },
+      "effort": {
+        "type": "score",
+        "instructions": "How much step-by-step reasoning does this task need?",
+        "criteria": ["almost none", "some", "a lot", "as much as possible"]
+      },
+      "risky": {
+        "type": "noul",
+        "instructions": "Would this task change production, move real money, or alter unrecoverable data?"
+      }
+    }
+  }'
+{{ end -}}

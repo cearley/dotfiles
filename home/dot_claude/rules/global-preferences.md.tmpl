@@ -1,0 +1,40 @@
+{{- if has "ai" .tags -}}
+{{- $profiles := includeTemplate "profile-list" . | fromJson -}}
+{{- $namedProfiles := list -}}
+{{- range $profiles -}}
+  {{- if ne .name "default" -}}
+    {{- $namedProfiles = append $namedProfiles .name -}}
+  {{- end -}}
+{{- end -}}
+{{- $sourceDir := .chezmoi.sourceDir -}}
+# Global Preferences
+
+## Git Workflow
+
+Push requires confirmation. Commit locally without asking first.
+
+## Large-Scale Analysis
+For tasks spanning many files or exceeding context capacity, use subagents or tool-based search rather than reading files individually. Scope searches precisely and use relative paths.
+
+## Skill Workflow Discipline
+
+When executing a named skill workflow, mandatory steps must not be silently skipped — even when the outcome seems obvious. If skipping a step, explicitly state the rationale before proceeding (e.g., "Skipping month-calendar — week header already present and date confirmed as 2026-03-20"). This makes deviations visible and auditable in retrospectives.
+
+## OMC and Superpowers
+Superpowers is off by default and enabled per project. When `superpowers:*` skills are loaded, Superpowers owns the development workflow (brainstorm, plan, execute, review, verify, debug, TDD); don't also run the OMC equivalent for the same step. OMC still provides agents, hooks, model routing, HUD and memory tools.
+
+## Environment Notes
+- Background subagents (via Agent tool) cannot respond to interactive permission prompts — Bash commands already approved in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` work fine, but unapproved commands are silently denied. For shell tasks not yet pre-approved, use foreground agents instead.
+- `$CLAUDE_CONFIG_DIR` is this session's active Claude Code config directory. It's unset unless multiple named profiles are configured on this machine{{ if $namedProfiles }} (see below){{ end }} — when unset, the Claude Code config directory defaults to `~/.claude`.
+- Before any task that reads or writes Claude Code config (`settings.json`, `.claude.json`, `plugins/`, `skills/`, `rules/`, `CLAUDE.md`, transcripts) or the chezmoi `dot_claude*` sources and `{{ $sourceDir }}/.chezmoidata/packages.yaml` — including health checks, audits, and `/doctor`-style diagnostics, whether you do the work yourself or delegate it — read `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/rules/claude-tooling.md` yourself first. That rule is path-scoped and loads automatically only when a file tool touches a matching path; Bash access never triggers it. When forking or dispatching agents, also include its key constraints in the fork prompt. Hooks fire in subagents but compliance is not guaranteed — the coordinator is responsible for pre-briefing forks.
+{{- if $namedProfiles }}
+- This machine additionally runs multiple named Claude Code profiles beyond the unnamed default, each with its own `$CLAUDE_CONFIG_DIR`: {{ join ", " $namedProfiles }}. `ccenv-profile-guard` (a Claude Code mod in the separate `zsh-claude-env` project, not managed by this repo) flags a mismatch automatically when a read/write targets a different profile's live files.
+{{- end }}
+
+## Basic Memory
+- At conversation start and before creating any note, use `bm_search` or `bm_project(command="recent")` with an explicit project — check prior context and avoid duplicates. A startup snapshot can avoid redundant additional reads, but does not replace this required lookup. Reads require no recording consent.
+- Automatic curated findings, decisions and session checkpoints require valid standing consent in this checkout's `.basic-memory-workflow.json`, matching its physical root and resolved BM project, and a current installed save-session skill. Verify through `check-drift.sh authorize <project> auto` before activity filtering, note writes or saved-session marker updates. Missing, revoked, invalid, unsupported or mismatched consent denies automatic recording; never infer a grant from an old install or host permissions.
+- A direct save request authorizes that save only, without another confirmation or a standing grant. With standing consent GRANTED, save proactively as the work happens and at wrap-up — no offer or confirmation needed. Without standing consent, generic wrap-up language triggers an offer: offer to save key decisions, insights or action items at conversation end and wait for approval.
+- Recovery from another named transcript requires a separate explicit request covering reading it and saving recovered knowledge. Maintenance (restructuring, archiving or deleting) requires an explicit request for that scope; standing consent does not cover either action. Respect host tool approvals; never bypass them through shell writes or broader permissions.
+- Use BM 1.x `bm_read`, `bm_search`, `bm_project`, `bm_write`, `bm_edit(command=...)` and `bm_move` with explicit project; consult installed `bm_man` for details, including when an upstream skill uses retired calls. Fresh-read checksums guard mutable edits. Verify structured write receipts; failed, refused or uncertain writes leave the saved-session marker unchanged. Confirm saved note titles and returned locations.
+{{ end -}}

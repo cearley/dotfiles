@@ -1,0 +1,63 @@
+{{- /* Generic machine configuration lookup from config.yaml
+
+     Uses the machine-name template to get the current computer name,
+     matches that name against patterns in config.yaml machines: map, and returns:
+     - A specific setting value (if 'setting' parameter provided)
+     - The matched machine pattern key (if 'return_key' is true)
+
+     Machine data lives under .machines in config.yaml. Patterns are matched
+     by substring (contains), so "MacBook Pro" matches "Craig's MacBook Pro".
+
+     Supports dot-notation for nested paths (e.g., "secret_entries.ssh")
+
+     Parameters (pass as dict merged with root context):
+     - setting (optional): Name of the setting to retrieve, supports dot-notation for nested values
+     - return_key (optional): If true, returns the matched pattern name instead of a setting value
+
+     Examples:
+       Get brewfile:           {{ includeTemplate "machine-config" (merge (dict "setting" "brewfile") .) }}
+       Get pattern key:        {{ includeTemplate "machine-config" (merge (dict "return_key" true) .) }}
+       Get ssh_key_id:         {{ includeTemplate "machine-config" (merge (dict "setting" "ssh_key_id") .) }}
+       Get nested SSH entry:   {{ includeTemplate "machine-config" (merge (dict "setting" "secret_entries.ssh") .) }}
+
+     Returns:
+     - The requested setting value, the matched pattern key name, or empty string if not found
+*/ -}}
+{{- $setting := "" -}}
+{{- if hasKey . "setting" -}}
+  {{- $setting = .setting -}}
+{{- end -}}
+{{- $returnKey := false -}}
+{{- if hasKey . "return_key" -}}
+  {{- $returnKey = .return_key -}}
+{{- end -}}
+{{- $computerName := includeTemplate "machine-name" . -}}
+{{- $result := "" -}}
+
+{{- range $pattern, $config := .machines -}}
+  {{- if contains $pattern $computerName -}}
+    {{- if $returnKey -}}
+      {{- $result = $pattern -}}
+    {{- else if $setting -}}
+      {{- $parts := splitList "." $setting -}}
+      {{- $firstKey := index $parts 0 -}}
+      {{- if hasKey $config $firstKey -}}
+        {{- $current := index $config $firstKey -}}
+        {{- if gt (len $parts) 1 -}}
+          {{- range $i, $part := slice $parts 1 -}}
+            {{- if $current -}}
+              {{- if hasKey $current $part -}}
+                {{- $current = index $current $part -}}
+              {{- else -}}
+                {{- $current = "" -}}
+              {{- end -}}
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
+        {{- $result = $current -}}
+      {{- end -}}
+    {{- end -}}
+    {{- break -}}
+  {{- end -}}
+{{- end -}}
+{{- $result -}}

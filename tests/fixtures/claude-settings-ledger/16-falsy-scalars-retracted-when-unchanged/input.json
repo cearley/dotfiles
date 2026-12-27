@@ -1,0 +1,9 @@
+{
+  "a": false,
+  "b": "",
+  "c": 0,
+  "env": {
+    "X": "1"
+  },
+  "_chezmoiManaged": "{\"a\":false,\"b\":\"\",\"c\":false,\"env\":{\"X\":\"1\"}}"
+}

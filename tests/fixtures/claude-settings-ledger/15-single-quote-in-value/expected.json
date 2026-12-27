@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(echo 'hi')",
+      "Bash(grep 'a b')"
+    ]
+  },
+  "_chezmoiManaged": "{\"permissions\":{\"allow\":[\"Bash(echo 'hi')\",\"Bash(grep 'a b')\"]}}"
+}
