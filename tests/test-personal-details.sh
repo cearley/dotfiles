@@ -88,6 +88,38 @@ try_commit notes.md "it does. follows."
 check "a listed name inside a word works" test "$rc" -eq 0
 try_commit notes.md "message test" "Fix it for Hooli"
 check "a commit message is checked" has "$rc $out" "1 commit message:1: private name"
+
+# Risky files. Each is unstaged again after a blocked commit.
+try_file() { # <path> [<size in bytes>]
+    mkdir -p "$(dirname "$repo/$1")"
+    head -c "${2:-10}" /dev/zero >"$repo/$1"
+    git -C "$repo" add -f "$1"
+    rc=0
+    out=$(git -C "$repo" commit -m test 2>&1) || rc=$?
+    [[ "$rc" -eq 0 ]] || git -C "$repo" rm -qf --cached "$1"
+}
+uuid=0dd0c0de-0000-4000-8000-0000000000f1
+for file in "my data.kdbx" sub/A.PEM a.p12 a.key a.sqlite a.sqlite3 a.db .env .env.local private_dot_env \
+    notes.sync-conflict-20260101-000000-ABC.md "$uuid.json" "private_$uuid.json"; do
+    try_file "$file"
+    check "risky file is blocked: $file" has "$rc $out" "1 $file: risky file type"
+done
+for file in .env.example .env.local.example sub/.env.sops a.key.sops tests/fixtures/a.db "$uuid.json.tmpl" keyboard.md .envrc; do
+    try_file "$file"
+    check "ordinary file works: $file" test "$rc" -eq 0
+done
+try_file big.bin 500001
+check "a new file over 500 KB is blocked" has "$rc $out" "1 big.bin: new file over 500 KB"
+try_file big.bin 500000
+check "a new file of 500 KB works" test "$rc" -eq 0
+try_file big.bin 500001
+check "a file that was already there may grow" test "$rc" -eq 0
+ALLOW_PERSONAL_DETAILS=1 try_file a.db
+check "the owner can allow a risky file" test "$rc" -eq 0
+git -C "$repo" rm -q a.db
+try_commit notes.md "removed a.db"
+check "deleting a risky file works" test "$rc" -eq 0
+
 mv "$repo/.private-names.sops" "$scratch/names"
 try_commit notes.md "no list"
 check "a missing list blocks the commit" has "$rc $out" "can't read .private-names.sops"
@@ -112,6 +144,8 @@ for url in "https://github.com/$owner/thing.git" "git@github.com:$owner/thing.gi
     check "global: a commit message is checked (${url%%[:@]*})" has "$rc $out" "1 commit message:1: private name"
     try_commit notes.md "nothing private"
     check "global: a clean commit works (${url%%[:@]*})" test "$rc" -eq 0
+    try_file a.kdbx
+    check "global: a risky file is blocked (${url%%[:@]*})" has "$rc $out" "1 a.kdbx: risky file type"
 done
 git -C "$repo" config hook.personal-details.enabled false
 try_commit notes.md "a hooli-portal"

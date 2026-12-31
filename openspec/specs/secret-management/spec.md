@@ -59,12 +59,17 @@ The global Git config SHALL define a `secret-scan` hook that runs gitleaks on th
 - **THEN** the commit SHALL be rejected
 
 ### Requirement: Personal details check before every commit
-This repository's hooks, and a `personal-details` hook in the global Git config for every repository with a remote under the owner's GitHub account, SHALL reject a commit whose added lines, file names or message contain an email address, other than placeholder and noreply addresses, a private value from the chezmoi config, or a name listed in the SOPS-encrypted `.private-names.sops`. The private values and names SHALL NOT be in the repository in plaintext.
+This repository's hooks, and a `personal-details` hook in the global Git config for every repository with a remote under the owner's GitHub account, SHALL reject a commit whose added lines, file names or message contain an email address, other than placeholder and noreply addresses, a private value from the chezmoi config, or a name listed in the SOPS-encrypted `.private-names.sops`, or that adds a risky file. The private values and names SHALL NOT be in the repository in plaintext.
 
 #### Scenario: Personal detail staged
 - **WHEN** a staged change adds a personal email address or a private config value
 - **THEN** the commit SHALL be rejected
 - **AND** the file, line and kind of detail SHALL be printed without the value
+
+#### Scenario: Risky file staged
+- **WHEN** a staged file is named like a KeePassXC database, a `.env` file, a key, a SQLite database, a sync-conflict copy or a cloudflared credentials file, or is a new file over 500 KB
+- **THEN** the commit SHALL be rejected, and the file and the reason SHALL be printed
+- **AND** files in a `fixtures` folder, files ending in `.sops` and `.env` examples or templates SHALL be allowed
 
 #### Scenario: Repository under another account
 - **WHEN** a repository has no remote under the owner's GitHub account

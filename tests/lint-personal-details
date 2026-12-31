@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Block emails, private chezmoi config values and listed private names in commits.
+"""Block emails, private chezmoi config values, listed private names and risky files in commits.
 
 Prints where each one is, never the value. The dotfiles repo is public, so the values themselves
 are read from `chezmoi data` and its encrypted .private-names.sops, not listed here.
@@ -24,6 +24,18 @@ PRIVATE_KEY = re.compile(
     r"azure_|work_|microsoft_email$|gh_commit_email_primary_work$|gh_(?:packages|nuget|maven|pip)_"
 )
 PUBLIC_KEYS = ("fullname", "gh_username", "gh_commit_email")
+# Files whose content a text scan can't judge. dot_env and the prefix before a UUID are chezmoi source names.
+RISKY_FILE = re.compile(
+    r".*\.(?:kdbx|pem|p12|key|sqlite3?|db)"
+    r"|.*\.sync-conflict-.*"
+    r"|(?:\.|(?:\w+_)?dot_)env(?:\..+)?"
+    r"|(?:\w+_)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json",  # cloudflared credentials
+    re.IGNORECASE,
+)
+ALLOWED_FILE = re.compile(
+    r"(?:.*/)?fixtures/.*|.*\.sops|(?:.*/)?[^/]*env(?:\.[^/]+)?\.(?:example|sample|template|tmpl)", re.IGNORECASE
+)
+MAX_NEW_FILE_BYTES = 500_000
 
 
 def private_values(data):
@@ -72,8 +84,29 @@ def added_lines(diff):
             number += 1
 
 
-def output(*command):
-    return subprocess.run(command, check=True, stdout=subprocess.PIPE).stdout.decode(errors="replace")
+def output(*command, text=""):
+    result = subprocess.run(command, check=True, input=text.encode(), stdout=subprocess.PIPE)
+    return result.stdout.decode(errors="replace")
+
+
+def risky_files():
+    diff = output("git", "diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=d")
+    fields = diff.split("\0")
+    new = {}
+    for entry, path in zip(fields[::2], fields[1::2], strict=False):
+        if ALLOWED_FILE.fullmatch(path):
+            continue
+        if RISKY_FILE.fullmatch(path.rsplit("/", 1)[-1]):
+            yield path, "risky file type"
+        _, _, _, blob, status = entry.split()
+        if status == "A":
+            new[path] = blob
+    if new:
+        sizes = output("git", "cat-file", "--batch-check", text="\n".join(new.values()) + "\n").splitlines()
+        for path, line in zip(new, sizes, strict=True):
+            # A submodule's commit isn't in this repo, so it has no size.
+            if not line.endswith(" missing") and int(line.split()[2]) > MAX_NEW_FILE_BYTES:
+                yield path, "new file over 500 KB"
 
 
 def staged_diff():
@@ -96,8 +129,14 @@ def main():
     except (OSError, ValueError, subprocess.CalledProcessError):
         print("personal details: can't read .private-names.sops. It needs sops and your age key.", file=sys.stderr)
         return 1
-    lines = message_lines(sys.argv[1]) if len(sys.argv) > 1 else added_lines(staged_diff())
     found = False
+    if len(sys.argv) > 1:
+        lines = message_lines(sys.argv[1])
+    else:
+        lines = added_lines(staged_diff())
+        for path, kind in risky_files():
+            found = True
+            print(f"{path}: {kind}", file=sys.stderr)
     for path, number, text in lines:
         kinds = [key for key, value in values if value in text.lower()]
         if names.search(text):
