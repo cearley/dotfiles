@@ -4,7 +4,7 @@
 {{- if and (eq .chezmoi.os "darwin") (or (eq $machineKey "Mac Studio") (eq $machineKey "MacBook Pro")) -}}
 #!/bin/bash
 
-# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "remote-login-86") .) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "remote-login") .) }}
 
 set -eufo pipefail
 
@@ -20,6 +20,6 @@ if sudo systemsetup -setremotelogin on; then
     print_message "success" "Remote Login enabled"
 else
     print_message "warning" "Could not enable Remote Login — give your terminal Full Disk Access, or turn it on in System Settings > General > Sharing"
-    record_script_failure "remote-login-86"
+    record_script_failure "remote-login"
 fi
 {{ end -}}

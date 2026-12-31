@@ -136,6 +136,8 @@ _skillspector_cache_key() {
 # report is reused (summary line tagged "(cached, unchanged)"). The cache key is only written
 # after a scan that actually produced a report, so an interrupted/failed scan always retries
 # next time. Set SKILLSPECTOR_FORCE_RESCAN=1 to bypass the cache check unconditionally.
+# Set SKILLSPECTOR_FLAGGED_LIST to a file to have each flagged skill appended to it as
+# "<recommendation><tab><name>", with baselines applied.
 # Usage: skillspector_scan_and_summarize <label> <scan_path> <report_path> [baseline_dir] \
 #            [baseline_prefix] [max_skills=32]
 skillspector_scan_and_summarize() {
@@ -183,8 +185,8 @@ skillspector_scan_and_summarize() {
     fi
 
     # One-line pipeline below: shfmt 3.14 and 3.15 indent a multi-line one differently.
-    local flagged_skills='.skills[] | select((.issues | length) > 0) |
-        "\(.skill.name)\t\(.risk_assessment.severity)\t\(.risk_assessment.recommendation)\t\(.risk_assessment.score)\t\(.issues | length)\t" + ([.issues[].id] | join(", "))'
+    local flagged_skills='.skills[] | select((.issues | length) > 0 or .risk_assessment.recommendation != "SAFE") |
+        "\(.skill.name)\t\(.risk_assessment.severity)\t\(.risk_assessment.recommendation)\t\(.risk_assessment.score)\t\(.issues | length)\t" + ([.issues[].id] | join(", ") | if . == "" then "none" else . end)'
     jq -r "$flagged_skills" "$report" | while IFS=$'\t' read -r name sev rec score count ids; do
         local baseline="${baseline_dir:+$baseline_dir/${baseline_prefix:+${baseline_prefix}-}${name}.yaml}"
         if [ -n "$baseline_dir" ] && { [ "$sev" = "CRITICAL" ] || [ "$sev" = "HIGH" ]; } && [ -f "$baseline" ]; then
@@ -201,6 +203,7 @@ skillspector_scan_and_summarize() {
         local line="  - $name: $sev/$rec (score $score, $count issue(s): $ids)"
         if [ "$rec" = "CAUTION" ] || [ "$rec" = "DO_NOT_INSTALL" ]; then
             line="$line — run the skillspector-triage skill to review"
+            printf '%s\t%s\n' "$rec" "$name" >>"${SKILLSPECTOR_FLAGGED_LIST:-/dev/null}"
         fi
         local line_color
         line_color="$(color_for_recommendation "$rec")"

@@ -103,7 +103,8 @@ if [ "\${1:-}" = "scan" ]; then
   {"skill":{"name":"crit-skill"},"risk_assessment":{"severity":"CRITICAL","recommendation":"DO_NOT_INSTALL","score":90},"issues":[{"id":"C1"}]},
   {"skill":{"name":"high-skill"},"risk_assessment":{"severity":"HIGH","recommendation":"DO_NOT_INSTALL","score":60},"issues":[{"id":"H1"}]},
   {"skill":{"name":"med-skill"},"risk_assessment":{"severity":"MEDIUM","recommendation":"CAUTION","score":30},"issues":[{"id":"M1"}]},
-  {"skill":{"name":"safe-skill"},"risk_assessment":{"severity":"LOW","recommendation":"SAFE","score":5},"issues":[{"id":"S1"}]}
+  {"skill":{"name":"safe-skill"},"risk_assessment":{"severity":"LOW","recommendation":"SAFE","score":5},"issues":[{"id":"S1"}]},
+  {"skill":{"name":"partial-skill"},"risk_assessment":{"severity":"LOW","recommendation":"CAUTION","score":0},"issues":[]}
 ]}' >"\$output"
     fi
     exit 0
@@ -143,6 +144,34 @@ check "severity gate: CRITICAL still triggers the baseline recheck" "$ok"
 check "severity gate: HIGH now also triggers the baseline recheck" "$ok"
 [[ "$rechecked" == *"med-skill"* ]] && ok=0 || ok=1
 check "severity gate: MEDIUM still does not trigger the baseline recheck" "$ok"
+
+# Scripts 36-5 and 99: the end-of-apply warning names each flagged skill, with baselines applied
+# (crit-skill's baseline lowers it to CAUTION).
+for name in 36-5-scan-claude-skills 99-report-script-failures; do
+    "$REPO_ROOT/tests/run-template" --inline \
+        "{{ with merge (dict \"tags\" (list \"ai\") \"chezmoi\" (dict \"os\" \"darwin\" \"sourceDir\" \"$REPO_ROOT/home\")) . }}$(cat "$REPO_ROOT"/home/.chezmoiscripts/*darwin-"$name".sh.tmpl){{ end }}" >"$scratch/$name"
+done
+apply_home="$scratch/home"
+mkdir -p "$apply_home/.claude/skills" "$apply_home/.local/lib/skillspector-baselines" \
+    "$apply_home/.local/share/claude-plugins/plugins/demo/skills"
+cp "$rendered" "$apply_home/.local/lib/skillspector-utils.sh"
+echo "version: 2" >"$apply_home/.local/lib/skillspector-baselines/crit-skill.yaml"
+run_script() { # <script name>
+    HOME="$apply_home" LANG=C PATH="$fake_bin:$PATH" bash "$scratch/$1" 2>&1
+}
+run_script 36-5-scan-claude-skills >/dev/null
+expected="[WARNING] Additional warnings from this apply:
+[WARNING]   The skill scan flagged 8 skills. To review them, run /skillspector-triage in Claude Code.
+        DO_NOT_INSTALL: high-skill, high-skill (plugin)
+        CAUTION: crit-skill, med-skill, partial-skill, crit-skill (plugin),
+          med-skill (plugin), partial-skill (plugin)
+        Reports: ~/.claude/.skillspector-reports/"
+summary="$(run_script 99-report-script-failures)"
+[[ "$summary" == "$expected" ]] && ok=1 || ok=0
+check "summary: names the flagged skills by recommendation" "$ok"
+[[ "$ok" == 1 ]] || diff <(echo "$expected") <(echo "$summary") || true
+[[ -z "$(run_script 99-report-script-failures)" ]] && ok=1 || ok=0
+check "summary: is shown once" "$ok"
 
 echo ""
 echo "Results: $pass passed, $fail failed"

@@ -54,33 +54,45 @@ report_dir="$HOME/.claude/.skillspector-reports"
 mkdir -p "$report_dir"
 baseline_dir="$HOME/.local/lib/skillspector-baselines"
 
-# A CAUTION/DO_NOT_INSTALL recommendation gets a .warning stamp for darwin-99 to surface
-# at the end of the apply, the same way record_script_failure's .pending stamp already
-# does for failures -- otherwise the summary line printed above scrolls past unseen.
-# Stamp name includes the report's basename so multiple flagged scans in this same script
-# don't overwrite each other's warning.
-_warn_if_flagged() {
-    local report="$1"
-    [ -f "$report" ] || return 0
-    local rec
-    rec="$(jq -r '.risk_recommendation' "$report")"
-    if [ "$rec" = "CAUTION" ] || [ "$rec" = "DO_NOT_INSTALL" ]; then
-        record_script_warning "darwin-36-5-scan-claude-skills-$(basename "${report%.json}")" \
-            "skillspector flagged a skill ($rec) — see $report"
-    fi
-}
+# The scans append the skills they flag, after applying baselines, to these two files.
+flagged_dir="$(mktemp -d)"
+trap 'rm -rf "$flagged_dir"' EXIT
+touch "$flagged_dir/skills" "$flagged_dir/plugins"
 
-skills_report="$report_dir/claude-skills.json"
-skillspector_scan_and_summarize "Claude Code skills" "$HOME/.claude/skills" "$skills_report" "$baseline_dir"
-_warn_if_flagged "$skills_report"
+export SKILLSPECTOR_FLAGGED_LIST="$flagged_dir/skills"
+skillspector_scan_and_summarize "Claude Code skills" "$HOME/.claude/skills" "$report_dir/claude-skills.json" "$baseline_dir"
 
+export SKILLSPECTOR_FLAGGED_LIST="$flagged_dir/plugins"
 for skills_dir in "$HOME/.local/share/claude-plugins/plugins"/*/skills; do
     [ -d "$skills_dir" ] || continue
     plugin_name="$(basename "$(dirname "$skills_dir")")"
-    plugin_report="$report_dir/plugin-$plugin_name.json"
-    skillspector_scan_and_summarize "Plugin: $plugin_name" "$skills_dir" "$plugin_report" "$baseline_dir"
-    _warn_if_flagged "$plugin_report"
+    skillspector_scan_and_summarize "Plugin: $plugin_name" "$skills_dir" "$report_dir/plugin-$plugin_name.json" "$baseline_dir"
 done
+
+# Prints "<recommendation>: a, b, c (plugin)", indented and wrapped, or nothing if there are none.
+print_flagged() { # <recommendation>
+    awk -F'\t' -v rec="$1" '
+        $1 != rec { next }
+        { item = $2 (FILENAME ~ /plugins$/ ? " (plugin)" : "") }
+        !n++ { line = "        " rec ": " item; next }
+        length(line ", " item) > 90 { print line ","; line = "          " item; next }
+        { line = line ", " item }
+        END { if (n) print line }
+    ' "$flagged_dir/skills" "$flagged_dir/plugins"
+}
+
+# darwin-99 shows this at the end of the apply, since the lines printed above scroll past unseen.
+count="$(cat "$flagged_dir/skills" "$flagged_dir/plugins" | wc -l | tr -d ' ')"
+if [ "$count" -gt 0 ]; then
+    noun="skills"
+    [ "$count" -ne 1 ] || noun="skill"
+    record_script_warning "claude-skill-scan" "$(
+        echo "The skill scan flagged $count $noun. To review them, run /skillspector-triage in Claude Code."
+        print_flagged DO_NOT_INSTALL
+        print_flagged CAUTION
+        echo "        Reports: ${report_dir/#$HOME/\~}/"
+    )"
+fi
 
 print_message "success" "SkillSpector scan complete. Full reports in $report_dir"
 {{ end -}}

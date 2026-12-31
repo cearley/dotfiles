@@ -241,6 +241,22 @@ The Homebrew installers (darwin-23 and darwin-28) SHALL let `mas` report App Sto
 - **WHEN** the script's missing-item install steps (taps+brews, casks, mas) have all completed
 - **THEN** the script SHALL run one `brew bundle check --verbose` across the full combined declared set (taps+brews+casks+mas) before deciding whether to display the upgrade confirmation prompt
 
+### Requirement: No Formula Installs on Intel Macs
+Homebrew stopped building Intel bottles in September 2026, so installing or upgrading a formula on an Intel Mac can compile it from source. On an Intel Mac, darwin-23 and darwin-28 SHALL NOT install or upgrade the formulae they declare. This takes precedence over the install and upgrade rules in the other requirements of this spec. Taps, casks, `mas` apps and other Brewfile entries SHALL be handled as on Apple silicon.
+
+#### Scenario: Missing formulae on an Intel Mac
+- **WHEN** darwin-23 or darwin-28 runs on an Intel Mac and a declared formula isn't installed
+- **THEN** the script SHALL record the missing formulae with `record_script_warning`, so the end-of-apply summary lists them
+- **AND** SHALL NOT install them, count them as missing in its later checks, or record a failure
+
+#### Scenario: Outdated formulae on an Intel Mac
+- **WHEN** a declared formula is installed but outdated on an Intel Mac
+- **THEN** the script SHALL NOT offer to upgrade it or upgrade it along with other packages
+
+#### Scenario: Apple silicon
+- **WHEN** either script runs on an Apple silicon Mac
+- **THEN** formulae SHALL be installed and upgraded as the other requirements describe
+
 ### Requirement: Idempotent Package Installation
 Package installation SHALL be idempotent and safe to re-run.
 
@@ -1054,6 +1070,10 @@ When a package-manager configuration (e.g. `pip.conf`'s `extra-index-url`) adds 
 #### Scenario: No failures pending
 - **WHEN** no `.pending` files exist, including when the state directory itself does not exist
 - **THEN** darwin-99 SHALL print nothing and exit 0
+
+#### Scenario: Warnings recorded during this apply
+- **WHEN** one or more scripts call `record_script_warning <name> <message>` during a `chezmoi apply`
+- **THEN** darwin-99 SHALL print each message without its name, and delete the `.warning` files it reported
 
 #### Scenario: Each failure reported once
 - **WHEN** a later apply runs without any new failures

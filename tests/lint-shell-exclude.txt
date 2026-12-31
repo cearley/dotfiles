@@ -20,5 +20,4 @@ home/.chezmoiscripts/run_onchange_before_darwin-21-install-uv.sh.tmpl
 home/.chezmoiscripts/run_onchange_before_darwin-25-install-tools.sh.tmpl
 home/.chezmoiscripts/run_onchange_before_darwin-26-install-bun-packages.sh.tmpl
 home/.chezmoiscripts/run_onchange_before_darwin-27-install-cargo-packages.sh.tmpl
-home/.chezmoiscripts/run_onchange_before_darwin-28-brew-bundle-install.sh.tmpl
 home/dot_local/bin/executable_apply-claude-pattern.tmpl

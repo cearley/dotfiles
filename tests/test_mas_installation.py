@@ -97,7 +97,8 @@ fi
             self.assertTrue(capture.exists(), result.stdout + result.stderr)
             self.assertIn('mas "Test App", id: 123456789', capture.read_text())
             self.assertNotIn("Not signed into iCloud", result.stdout)
-            stamp = scratch / f".local/state/chezmoi-scripts/brew-{position}.pending"
+            name = {23: "homebrew-packages", 28: "machine-brewfile"}[position]
+            stamp = scratch / f".local/state/chezmoi-scripts/{name}.pending"
             self.assertEqual(stamp.exists(), failure, result.stdout + result.stderr)
 
 

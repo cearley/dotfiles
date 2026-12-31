@@ -2,7 +2,7 @@
 #!/bin/bash
 
 # run_onchange trigger - packages.yaml changes or every 7 days:  {{ includeTemplate "time-bucket" (dict "days" 7) }}
-# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "brew-23") .) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "homebrew-packages") .) }}
 
 set -euo pipefail
 
@@ -107,6 +107,51 @@ export {{ $k }}={{ $v | quote }}
   {{- end }}
 {{- end }}
 
+# Full declared set (taps, formulae, casks, mas), shared by the Intel
+# check, the update check and the upgrade below.
+combined_brewfile=$(mktemp)
+trap 'rm -f "$combined_brewfile"' EXIT
+cat >"$combined_brewfile" <<'CHECK_EOF'
+{{- range .packages.darwin.taps }}
+tap {{ . | quote }}{{ if hasKey $allTapUrls . }}, {{ index $allTapUrls . | quote }}{{ end }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
+{{- end }}
+{{- range $category := prepend .tag_choices "core" }}
+  {{- $tapItems := index $tapByCategory $category }}
+  {{- $brewItems := index $brewByCategory $category }}
+  {{- $caskItems := index $caskByCategory $category }}
+  {{- $masItems := index $masByCategory $category }}
+  {{- if or $tapItems $brewItems $caskItems $masItems }}
+
+# {{ $category }} packages
+    {{- if $tapItems }}
+{{ range $tapItems -}}
+tap {{ . | quote }}{{ if hasKey $allTapUrls . }}, {{ index $allTapUrls . | quote }}{{ end }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
+{{ end -}}
+    {{- end }}
+
+    {{- if $brewItems }}
+{{ range $brewItems -}}
+brew {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}{{ if hasKey $allArgs . }}, args: [{{ range $i, $a := index $allArgs . }}{{ if $i }}, {{ end }}{{ $a | quote }}{{ end }}]{{ end }}
+{{ end -}}
+    {{- end }}
+
+    {{- if $caskItems }}
+{{ range $caskItems -}}
+cask {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
+{{ end -}}
+    {{- end }}
+
+    {{- if $masItems }}
+{{ range $masItems -}}
+mas {{ . }}
+{{ end -}}
+    {{- end }}
+  {{- end }}
+{{- end }}
+CHECK_EOF
+
+skip_formulae_on_intel "$combined_brewfile" "homebrew-packages"
+
 # Taps and formulae install unconditionally — only what's missing, no confirmation needed.
 brew_exit=0
 brew bundle install --no-upgrade -v --file=/dev/stdin <<'BUNDLE_EOF' || brew_exit=$?
@@ -179,49 +224,6 @@ MAS_EOF
     report_bundle_failure " (mas)" "$mas_exit"
 fi
 {{ end }}
-# Full declared set (taps, formulae, casks, mas), shared by the checks and
-# the upgrade below.
-combined_brewfile=$(mktemp)
-trap 'rm -f "$combined_brewfile"' EXIT
-cat >"$combined_brewfile" <<'CHECK_EOF'
-{{- range .packages.darwin.taps }}
-tap {{ . | quote }}{{ if hasKey $allTapUrls . }}, {{ index $allTapUrls . | quote }}{{ end }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
-{{- end }}
-{{- range $category := prepend .tag_choices "core" }}
-  {{- $tapItems := index $tapByCategory $category }}
-  {{- $brewItems := index $brewByCategory $category }}
-  {{- $caskItems := index $caskByCategory $category }}
-  {{- $masItems := index $masByCategory $category }}
-  {{- if or $tapItems $brewItems $caskItems $masItems }}
-
-# {{ $category }} packages
-    {{- if $tapItems }}
-{{ range $tapItems -}}
-tap {{ . | quote }}{{ if hasKey $allTapUrls . }}, {{ index $allTapUrls . | quote }}{{ end }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
-{{ end -}}
-    {{- end }}
-
-    {{- if $brewItems }}
-{{ range $brewItems -}}
-brew {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}{{ if hasKey $allArgs . }}, args: [{{ range $i, $a := index $allArgs . }}{{ if $i }}, {{ end }}{{ $a | quote }}{{ end }}]{{ end }}
-{{ end -}}
-    {{- end }}
-
-    {{- if $caskItems }}
-{{ range $caskItems -}}
-cask {{ . | quote }}{{ if has . $.packages.darwin.trusted }}, trusted: true{{ end }}
-{{ end -}}
-    {{- end }}
-
-    {{- if $masItems }}
-{{ range $masItems -}}
-mas {{ . }}
-{{ end -}}
-    {{- end }}
-  {{- end }}
-{{- end }}
-CHECK_EOF
-
 # Ask once, combined across all four types, before upgrading anything outdated.
 # The full check reports missing and outdated items alike, so only offer
 # upgrades when nothing is missing — otherwise a failed install would show up
@@ -253,6 +255,6 @@ fi
 # Record the failure and exit 0 so the rest of `chezmoi apply` (file updates,
 # after scripts) still runs; the failure stamp re-triggers this script next time.
 if [ "$any_failed" -eq 1 ]; then
-    record_script_failure "brew-23"
+    record_script_failure "homebrew-packages"
 fi
 {{ end -}}

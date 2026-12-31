@@ -2,7 +2,7 @@
 #!/bin/bash
 
 # run_onchange trigger - Every 30 days: {{ includeTemplate "time-bucket" (dict "days" 30) }}
-# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "herdr-core-38") .) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "herdr-core") .) }}
 
 set -euo pipefail
 
@@ -17,7 +17,7 @@ core_bundle="$HOME/.local/share/herdr-core/current"
 signed_by_herdr='=identifier "dev.herdr.core" and anchor apple generic and certificate leaf[subject.OU] = "2W9652Q7QR"'
 if [[ -x "$core_bin" && -e "$core_bundle" ]] && ! /usr/bin/codesign --verify --strict -R "$signed_by_herdr" "$core_bundle"; then
     print_message "error" "herdr-core doesn't have Herdr's release signature — check $core_bundle (a source build is also unsigned by Herdr)"
-    record_script_failure "herdr-core-38"
+    record_script_failure "herdr-core"
     exit 0
 fi
 if [[ -x "$core_bin" ]] || command_exists herdr-core; then
@@ -27,7 +27,7 @@ fi
 # Never install over a partial install; what is there may be in use.
 if [[ -e "$core_bin" || -L "$core_bin" || -e "$core_bundle" || -L "$core_bundle" ]]; then
     print_message "warning" "herdr-core looks partly installed — check $core_bin and $core_bundle by hand"
-    record_script_failure "herdr-core-38"
+    record_script_failure "herdr-core"
     exit 0
 fi
 
@@ -44,6 +44,6 @@ if curl --proto '=https' --tlsv1.2 -fsSL https://releases.herdr.dev/core/install
     print_message "success" "herdr-core installed and signature verified"
 else
     print_message "error" "Failed to install or verify herdr-core — see https://github.com/herdrdev/herdr-core"
-    record_script_failure "herdr-core-38"
+    record_script_failure "herdr-core"
 fi
 {{ end -}}

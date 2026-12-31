@@ -3,7 +3,7 @@
 
 # Chezmoi script to configure GitHub authentication.
 # This script runs whenever the GitHub token changes, after chezmoi applies other changes on macOS.
-# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "github-auth-45") .) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "github-auth") .) }}
 
 set -euo pipefail
 
@@ -50,7 +50,7 @@ setup_ghcr_login() {
         print_message "success" "Successfully logged into GHCR"
     else
         print_message "warning" "Could not log into GHCR — open Docker Desktop, then run 'chezmoi apply' again"
-        record_script_failure "github-auth-45"
+        record_script_failure "github-auth"
     fi
 }
 

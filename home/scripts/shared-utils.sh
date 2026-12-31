@@ -204,12 +204,32 @@ record_script_failure() {
 }
 
 # Record a non-fatal warning for the end-of-apply summary (darwin-99), without marking the
-# script for retry (unlike record_script_failure's .pending stamp).
+# script for retry (unlike record_script_failure's .pending stamp). Only the message is shown;
+# the name just keeps scripts from overwriting each other's warning.
 # Usage: record_script_warning <name> <message>
 record_script_warning() {
     local stamp_dir="$HOME/.local/state/chezmoi-scripts"
     mkdir -p "$stamp_dir"
     echo "$2" >"$stamp_dir/$1.warning"
+}
+
+# On an Intel Mac, list a Brewfile's missing formulae and make every later `brew bundle` in the
+# calling script ignore its formulae. Homebrew stopped building Intel bottles in September 2026,
+# so installing or upgrading one can mean compiling it for hours. Does nothing on Apple silicon.
+# shortcut: a cask that depends on a formula can still compile it; skip that cask if it happens.
+# Usage: skip_formulae_on_intel <brewfile> <warning name>
+skip_formulae_on_intel() {
+    [ "$(get_macos_arch)" = "x64" ] || return 0
+    local missing
+    missing=$(brew bundle check --no-upgrade --verbose --file="$1" 2>&1 | # the list goes to stderr
+        sed -n 's/^→ Formula \([^ ]*\) .*/\1/p' | tr '\n' ' ') || true
+    HOMEBREW_BUNDLE_BREW_SKIP=$(sed -n 's/^brew "\([^"]*\)".*/\1/p' "$1")
+    export HOMEBREW_BUNDLE_BREW_SKIP
+
+    print_message "skip" "Intel Mac: not installing or updating Homebrew formulae, to avoid compiling them"
+    if [ -n "$missing" ]; then
+        record_script_warning "$2" "Homebrew formulae not installed on this Intel Mac: ${missing% }. To install one anyway, run 'brew install <name>' (it may compile for hours)."
+    fi
 }
 
 # Iterate over Claude environment directories, expanding ~ and skipping missing dirs.

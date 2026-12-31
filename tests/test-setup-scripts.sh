@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Behaviour tests for setup scripts 39 (bicep), 43 and 45 (which tags need what), 46 (commit signing check only), 83 (atuin) and
+# Behaviour tests for setup scripts 23 and 28 (Homebrew on Intel Macs), 39 (bicep), 43 and 45 (which tags need what), 46 (commit signing check only), 83 (atuin) and
 # 90 (hosts), and for the bootstrap hook in hooks/pre.
 #
 # Rendered scripts run with a scratch HOME and stub sudo/atuin/az commands.
@@ -92,7 +92,7 @@ STUB
 chmod +x "$scratch/bin/atuin"
 render "(dict \"chezmoi\" (dict \"os\" \"darwin\" \"homeDir\" \"$scratch/home\" \"sourceDir\" \"$REPO_ROOT/home\"))" \
     ".chezmoiscripts/*-83-login-atuin.sh.tmpl" >"$scratch/atuin-script"
-stamp="$scratch/home/.local/state/chezmoi-scripts/atuin-83.last-failure"
+stamp="$scratch/home/.local/state/chezmoi-scripts/atuin.last-failure"
 run_atuin() { # <key as words> <key as base64> [<status exit code> <status output>]
     : >"$scratch/atuin.log"
     rm -f "$stamp"
@@ -123,7 +123,7 @@ check "atuin: a failed login lets the apply continue and retries" test "$rc" -eq
 
 # --- script 39: bicep -------------------------------------------------------------------------
 bicep="$scratch/home/.azure/bin/bicep"
-stamp="$scratch/home/.local/state/chezmoi-scripts/bicep-39.last-failure"
+stamp="$scratch/home/.local/state/chezmoi-scripts/bicep.last-failure"
 cat >"$scratch/bin/az" <<STUB
 #!/bin/bash
 echo "\$*" >>"$scratch/az.log"
@@ -254,7 +254,7 @@ run_ghcr() {
 }
 run_ghcr 1
 check "new Mac: a failed Docker login continues" has "$out" continued
-check "new Mac: a failed Docker login is retried" test -e "$stamps/github-auth-45.last-failure"
+check "new Mac: a failed Docker login is retried" test -e "$stamps/github-auth.last-failure"
 run_ghcr 0
 check "new Mac: a working Docker login records no failure" test "$rc" -eq 0 -a ! -e "$stamps"
 
@@ -270,10 +270,65 @@ check "gh is a core package" test "$(yq '.packages.darwin.core.brews | contains(
 
 PATH="$new_mac/bin:$PATH" render "$data" ".chezmoiscripts/*-86-setup-remote-login.sh.tmpl" >"$scratch/ssh-script"
 SUDO_RC=1 on_new_mac bash "$scratch/ssh-script"
-check "new Mac: a refused Remote Login continues and is retried" test "$rc" -eq 0 -a -e "$stamps/remote-login-86.last-failure"
+check "new Mac: a refused Remote Login continues and is retried" test "$rc" -eq 0 -a -e "$stamps/remote-login.last-failure"
 rm -rf "$stamps"
 SUDO_RC=0 on_new_mac bash "$scratch/ssh-script"
 check "new Mac: enabling Remote Login records no failure" has "$rc $out" "Remote Login enabled"
+
+# --- scripts 23 and 28: Homebrew formulae on Intel Macs -----------------------------------------
+# The stub brew has nothing installed, honours the skip variable, and logs what it would install.
+intel="$scratch/intel"
+mkdir -p "$intel/bin" "$intel/tmp"
+# shellcheck disable=SC2016 # the stub expands it
+printf '#!/bin/sh\necho "$TEST_ARCH"\n' >"$intel/bin/uname"
+printf '#!/bin/sh\n' >"$intel/bin/scutil"
+cat >"$intel/bin/brew" <<STUB
+#!/bin/bash
+[ "\$1" = bundle ] || exit 0
+action="\$2"
+for arg in "\$@"; do
+    case "\$arg" in --file=*) file="\${arg#--file=}" ;; esac
+done
+rc=0
+while read -r type name; do
+    name="\${name#\\"}" name="\${name%%\\"*}"
+    case "\$type" in brew) label=Formula ;; cask) label=Cask ;; *) continue ;; esac
+    if [ "\$type" = brew ] && [[ " \$(echo \$HOMEBREW_BUNDLE_BREW_SKIP) " == *" \$name "* ]]; then continue; fi
+    if [ "\$action" = install ]; then echo "\$type \$name" >>"$intel/installed"; continue; fi
+    grep -qxF "\$type \$name" "$intel/installed" && continue
+    echo "→ \$label \$name needs to be installed." >&2
+    rc=1
+done < <(cat "\$file")
+exit "\$rc"
+STUB
+chmod +x "$intel"/bin/*
+printf 'brew "own-formula"\nbrew "own/tap/other", trusted: true\ncask "own-cask"\n' >"$intel/Brewfile"
+intel_data="(dict \"chezmoi\" (dict \"os\" \"darwin\" \"sourceDir\" \"$REPO_ROOT/home\") "'"tag_choices" (list "unused") "packages" (dict "darwin" (dict "core" (dict "brews" (list "some-formula" "some/tap/other") "casks" (list "some-cask")))))'
+render "$intel_data" ".chezmoiscripts/*-23-install-packages.sh.tmpl" >"$intel/23"
+render "$intel_data" ".chezmoiscripts/*-28-brew-bundle-install.sh.tmpl" |
+    sed "s|^brewfile=.*|brewfile=\"$intel/Brewfile\"|" >"$intel/28"
+run_brew_script() { # <23 or 28> <arch> <stamp name>
+    : >"$intel/installed"
+    rm -rf "$intel/.local"
+    rc=0
+    # Script 28 asks first and needs a terminal, so the test answers yes and drops the terminal check.
+    sed 's/\[ -t 0 \]/true/' "$intel/$1" >"$intel/script"
+    # shellcheck disable=SC2016 # the inner bash expands it
+    out=$(TEST_ARCH="$2" HOME="$intel" TMPDIR="$intel/tmp" PATH="$intel/bin:$PATH" bash -c \
+        'unset HOMEBREW_BUNDLE_BREW_SKIP; read() { if [ "$1" = -p ]; then REPLY=y; else builtin read "$@"; fi; }; source "$1"' \
+        _ "$intel/script" 2>&1) || rc=$?
+    installed=$(sort -u "$intel/installed" | tr '\n' ',')
+    warning=$(cat "$intel/.local/state/chezmoi-scripts/$3.warning" 2>/dev/null) || true
+}
+while read -r n name stamp_name; do
+    run_brew_script "$n" x86_64 "$stamp_name"
+    check "Intel: script $n installs casks but no formulae" test "$rc $installed" = "0 cask $name-cask,"
+    check "Intel: script $n lists the missing formulae" has "$warning" "this Intel Mac: $name-formula $name/tap/other."
+    check "Intel: script $n doesn't count them as missing or failed" test -z "$(grep 'still missing' <<<"$out")" -a ! -e "$intel/.local/state/chezmoi-scripts/$stamp_name.pending"
+    run_brew_script "$n" arm64 "$stamp_name"
+    check "Apple silicon: script $n installs formulae" test "$rc $installed" = "0 brew $name-formula,brew $name/tap/other,cask $name-cask,"
+    check "Apple silicon: script $n lists nothing" test -z "$warning"
+done <<<$'23 some homebrew-packages\n28 own machine-brewfile'
 
 render_config() { # <database path>
     sed "s|keepassxc_db = .*|keepassxc_db = \"$1\"|" "$REPO_ROOT/tests/fixtures/ci-chezmoi.toml" >"$scratch/config.toml"

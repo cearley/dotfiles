@@ -1,7 +1,7 @@
 {{- if and (eq .chezmoi.os "darwin") .has_keepassxc_db -}}
 #!/bin/bash
 # re-run trigger - changes or every 7 days: {{ includeTemplate "time-bucket" (dict "days" 7) }}
-# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "atuin-83") .) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "atuin") .) }}
 
 set -euo pipefail
 
@@ -20,7 +20,7 @@ if status_output=$(atuin status 2>&1); then
 elif ! grep -q "not logged in" <<<"$status_output"; then
     # Offline or a server error. Logging in wouldn't help, and re-keying could lose history.
     print_message "warning" "Could not check atuin login status: $(head -n 1 <<<"$status_output")"
-    record_script_failure "atuin-83"
+    record_script_failure "atuin"
     exit 0
 fi
 
@@ -55,6 +55,6 @@ else
     print_message "info" "Error: $login_output"
     print_message "info" "You can manually login later with: atuin login -u {{ $username }}"
     # Exit 0 so a failed login doesn't stop the rest of the apply.
-    record_script_failure "atuin-83"
+    record_script_failure "atuin"
 fi
 {{- end }}

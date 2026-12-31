@@ -3,7 +3,7 @@
 
 # Installs the Bicep CLI through the Azure CLI, into the path `az bicep` uses by default.
 # run_onchange trigger - Bicep CLI is {{ if stat (joinPath .chezmoi.homeDir ".azure/bin/bicep") }}present{{ else }}missing{{ end }}, Azure CLI is {{ if lookPath "az" }}present{{ else }}missing{{ end }}
-# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "bicep-39") .) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "bicep") .) }}
 
 set -euo pipefail
 
@@ -26,6 +26,6 @@ if az bicep install --only-show-errors && [[ -x "$bicep_bin" ]]; then
     print_message "success" "Bicep CLI installed"
 else
     print_message "error" "Failed to install the Bicep CLI (if $bicep_bin exists, delete it and apply again)"
-    record_script_failure "bicep-39"
+    record_script_failure "bicep"
 fi
 {{ end -}}

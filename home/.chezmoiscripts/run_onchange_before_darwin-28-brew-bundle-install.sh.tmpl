@@ -1,7 +1,7 @@
 {{- if eq .chezmoi.os "darwin" -}}
 #!/bin/bash
 
-# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "brew-28") .) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "machine-brewfile") .) }}
 
 set -euo pipefail
 
@@ -36,8 +36,10 @@ if [[ ! -f $brewfile ]]; then
     exit 0
 fi
 
+skip_formulae_on_intel "$brewfile" "machine-brewfile"
+
 if brew bundle check --file=$brewfile >/dev/null 2>&1; then
-    print_message "skip" "Skipping additional package installation - all packages already installed and up to date"
+    print_message "skip" "Skipping additional package installation - nothing to install or update"
     exit 0
 fi
 
@@ -50,48 +52,53 @@ if ! brew update; then
     print_message "warning" "brew update failed — continuing with the current Homebrew metadata."
 fi
 
-# Missing machine-specific packages (App Store apps, VS Code extensions, etc.) install only after confirmation.
-if ! missing=$(brew bundle check --no-upgrade --verbose --file=$brewfile 2>&1); then
-    echo "$missing"
+confirm() { # <question> <what a session without a terminal skips>
     if [ -t 0 ]; then
-        read -p "🍺 Install missing packages from your brewfile? (y/N): " -n 1 -r
+        read -p "🍺 $1 (y/N): " -n 1 -r
         echo
     else
-        print_message "skip" "Non-interactive session (no TTY) — defaulting to skip missing package installation"
+        print_message "skip" "Non-interactive session (no TTY) — defaulting to skip $2"
         REPLY="N"
     fi
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+    [[ $REPLY =~ ^[Yy]$ ]]
+}
+
+# Missing machine-specific packages (App Store apps, VS Code extensions, etc.) install only after confirmation.
+install_missing() {
+    local missing
+    if missing=$(brew bundle check --no-upgrade --verbose --file=$brewfile 2>&1); then
+        return 0
+    fi
+    echo "$missing"
+    if ! confirm "Install missing packages from your brewfile?" "missing package installation"; then
         print_message "skip" "Skipping missing package installation"
     elif ! brew bundle install --no-upgrade -v --file=$brewfile; then
         any_failed=1
         print_message "warning" "brew bundle completed with errors — some packages may not be installed."
     fi
-fi
+}
 
 # The full check reports missing and outdated items alike, so only offer
 # upgrades when nothing is missing (declined or failed installs stay missing).
-if ! brew bundle check --no-upgrade --file=$brewfile >/dev/null 2>&1; then
-    print_message "skip" "Skipping update check — some brewfile packages are still missing"
-elif ! brew bundle check --file=$brewfile >/dev/null 2>&1; then
-    if [ -t 0 ]; then
-        read -p "🍺 Packages from your brewfile have updates available — install them now? (y/N): " -n 1 -r
-        echo
-    else
-        print_message "skip" "Non-interactive session (no TTY) — defaulting to skip package updates"
-        REPLY="N"
-    fi
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+offer_updates() {
+    if ! brew bundle check --no-upgrade --file=$brewfile >/dev/null 2>&1; then
+        print_message "skip" "Skipping update check — some brewfile packages are still missing"
+    elif brew bundle check --file=$brewfile >/dev/null 2>&1; then
+        return 0
+    elif ! confirm "Packages from your brewfile have updates available — install them now?" "package updates"; then
         print_message "skip" "Skipping package updates"
     elif ! brew bundle install --upgrade -v --file=$brewfile; then
         any_failed=1
         print_message "warning" "brew bundle (upgrade) completed with errors — some packages may not be updated."
     fi
-fi
+}
+
+install_missing
+offer_updates
 
 # Record the failure and exit 0 so the rest of `chezmoi apply` (file updates,
 # after scripts) still runs; the failure stamp re-triggers this script next time.
 if [ "$any_failed" -eq 1 ]; then
-    record_script_failure "brew-28"
+    record_script_failure "machine-brewfile"
 fi
-
 {{ end -}}

@@ -9,10 +9,11 @@
      happens.
 
      Parameter (merge into the template context):
-     - name (required): stamp name, must match the record_script_failure argument
+     - name (required): stamp name, must match the record_script_failure argument.
+       Say what the script does; leave out its position number, which can change.
 
      Example:
-       # retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "brew-28") .) }}
+       # retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "machine-brewfile") .) }}
 
      Returns:
      - Contents of ~/.local/state/chezmoi-scripts/<name>.last-failure, or "none".

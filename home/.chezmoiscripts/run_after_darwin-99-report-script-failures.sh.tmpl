@@ -31,7 +31,7 @@ fi
 if [ ${#warnings[@]} -gt 0 ]; then
     print_message "warning" "Additional warnings from this apply:"
     for file in "${warnings[@]}"; do
-        print_message "warning" "  $(basename "$file" .warning): $(cat "$file")"
+        print_message "warning" "  $(cat "$file")"
         rm -f "$file"
     done
 fi
