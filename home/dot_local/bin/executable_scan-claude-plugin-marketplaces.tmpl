@@ -60,7 +60,7 @@ MAX_SKILLS = 128
 
 def _load_excluded_specs() -> set[str]:
     """Marketplace specs to skip: this repo's own local marketplace (already scanned, from
-    source, by darwin-36-5) and Anthropic's first-party marketplaces (different trust tier,
+    source, by scan-claude-skills) and Anthropic's first-party marketplaces (different trust tier,
     near-zero signal, not worth it for a catalog this size) -- any non-"@..." line in the
     shared exclude file (the "@..." lines are scan-claude-plugin-skills's own matches).
     """

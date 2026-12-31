@@ -69,8 +69,8 @@ needed.
 
 A `run_onchange_after` (or `_before`, TBD by convention) script, named and positioned
 via the `/new-script` skill at implementation time. Expected to land near the existing
-git/GitHub-auth scripts (45–46 range), and must run **after** position 23 (Homebrew
-package install) so `gitleaks` is already present by the time `core.hooksPath` starts
+git/GitHub-auth scripts (`setup-github-auth` and `setup-ssh-github`), and must run
+**after** `install-packages` (Homebrew package install) so `gitleaks` is already present by the time `core.hooksPath` starts
 taking effect within the same `chezmoi apply` run.
 
 Behavior: `git -C {{ .chezmoi.sourceDir }} config core.hooksPath .githooks`. Idempotent

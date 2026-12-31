@@ -7,7 +7,7 @@ See `proposal.md` - Why. Complete inventory of every current reference to `keepa
   - `home/private_dot_ssh/private_id_ed25519.tmpl`
   - `home/private_dot_ssh/id_ed25519.pub.tmpl`
   - `home/private_dot_ssh/known_hosts.tmpl`
-  - `home/.chezmoiscripts/run_onchange_after_darwin-46-setup-ssh-github.sh.tmpl`
+  - the `setup-ssh-github` script
 - **Reusable template docs/examples**: `home/.chezmoitemplates/machine-config` (comment + 1 example), `home/.chezmoitemplates/machine-settings` (comment example)
 - **Repo docs**: `home/.chezmoitemplates/CLAUDE.md`, `README.md`
 - **Specs**: `openspec/specs/secret-management/spec.md` (1 requirement), `openspec/specs/machine-config/spec.md` (3 requirements, already drafted as this change's spec deltas)

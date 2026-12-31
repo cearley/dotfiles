@@ -18,7 +18,7 @@ The system SHALL automatically log in to Atuin sync on machines with KeePassXC d
 
 #### Scenario: Automatic login on first apply
 - **WHEN** chezmoi applies configuration and `atuin` is installed
-- **THEN** the script at position 83 SHALL execute
+- **THEN** the `login-atuin` script SHALL execute
 - **AND** SHALL retrieve credentials from KeePassXC entry "atuin"
 - **AND** SHALL log in to Atuin sync service
 
@@ -86,7 +86,7 @@ The Atuin login script SHALL execute after core package installation.
 
 #### Scenario: Script position
 - **WHEN** scripts execute in order
-- **THEN** the Atuin login script at position 83 SHALL run after Homebrew package installation (position 23)
+- **THEN** the Atuin login script SHALL run after Homebrew package installation
 - **AND** SHALL ensure `atuin` command is available
 
 ## Design Decisions
@@ -112,9 +112,9 @@ Automatic rekeying ensures:
 - No manual intervention required
 - Consistent encryption across machines
 
-### Position 83 Execution Order
-Placing the script at position 83 ensures:
-- Atuin is already installed via Homebrew (position 23)
+### Execution Order
+Running the script in the system configuration stage (80-99) ensures:
+- Atuin is already installed via Homebrew
 - User environment is mostly configured
 - Other core tools are available
 - Login happens late enough to avoid dependency issues

@@ -91,8 +91,8 @@ for something an existing key can install.
    `packages.darwin.trusted`. CI checks this after a push; nothing checks it locally.
 4. Claude Code skills, MCP servers and plugins go under
    `packages.darwin.ai.agents.claude_code`.
-5. Check the result with `tests/run-template` on the script that reads the key (script
-   23 for Homebrew and App Store). It renders with this machine's tags, so an entry
+5. Check the result with `tests/run-template` on the script that reads the key (`install-packages`
+   for Homebrew and App Store). It renders with this machine's tags, so an entry
    for a tag this machine lacks won't appear.
 
 **External** (an upstream repo unpacked into the home directory): edit

@@ -9,8 +9,8 @@ The script execution system provides structured, ordered execution of setup and 
 Scripts in `home/.chezmoiscripts/` SHALL follow the naming pattern: `{frequency}_{timing}_{os}-{order}-{description}.sh.tmpl`
 
 #### Scenario: Script name parsing
-- **WHEN** a script is named `run_once_before_darwin-10-install-rust.sh.tmpl`
-- **THEN** chezmoi SHALL execute it once, before applying dotfiles, on darwin (macOS) systems, with execution order 10
+- **WHEN** a script is named `run_once_before_darwin-15-install-example.sh.tmpl`
+- **THEN** chezmoi SHALL execute it once, before applying dotfiles, on darwin (macOS) systems, with execution order 15
 
 #### Scenario: Invalid script name
 - **WHEN** a script does not follow the naming convention
@@ -77,12 +77,12 @@ Scripts SHALL use 10-point range grouping (00-09, 10-19, 20-29, etc.) for logica
 #### Scenario: Package management stage (20-29)
 - **WHEN** scripts are numbered 20-29
 - **THEN** they SHALL handle package manager installations and Homebrew bundles
-- **AND** SHALL include the uv package manager installer at position 21
+- **AND** SHALL include the uv package manager installer
 
 #### Scenario: Environment managers stage (30-39)
 - **WHEN** scripts are numbered 30-39
 - **THEN** they SHALL handle language-specific environment managers (nvm)
-- **NOTE**: uv is NOT in this range; it moved to position 21 (package management stage)
+- **NOTE**: uv is NOT in this range; it is in the package management stage
 
 #### Scenario: Environment setup stage (40-49)
 - **WHEN** scripts are numbered 40-49
@@ -244,53 +244,64 @@ A script SHALL use `run_onchange_` with a `home/.chezmoitemplates/time-bucket`-b
 ### 10-Point Range Grouping Rationale
 The 10-point range system (00-09, 10-19, 20-29, etc.) provides:
 - Clear categorical grouping of related scripts by tens digit
-- Flexible spacing within each range (scripts can be numbered 20, 23, 24, 25, 26, etc.)
+- Flexible spacing within each range (numbers don't have to be consecutive)
 - Room for future insertions between existing scripts
 - Visual clarity in directory listings
 
 ### Current Script Inventory
-The following scripts are currently implemented (as of baseline):
+The following scripts are currently implemented, listed in execution order within each stage. The filenames in `home/.chezmoiscripts/` are authoritative:
 
 **System Foundation (00-09):**
-- `05`: Install Rosetta 2 (Apple Silicon compatibility)
+- `install-rosetta`: Install Rosetta 2 (Apple Silicon compatibility)
 
 **Development Toolchains (10-19):**
-- `10`: Install Rust (programming language runtime)
+- `install-rust`: Install Rust (programming language runtime, requires `dev` tag)
 
 **Package Management (20-29):**
-- `20`: Install SDKMAN (Java SDK manager)
-- `21`: Install uv (Python package manager)
-- `22`: Ensure the Xcode Metal compiler toolchain is available, gated on a Metal-dependent formula being present in the resolved `brews` for the active tag set
-- `23`: Brew bundle install essential packages from packages.yaml
-- `24`: Install SDKs via SDKMAN from packages.yaml
-- `25`: Install UV tools from packages.yaml
-- `26`: Install Bun global packages from packages.yaml
-- `27` (after apply): Install Rust crates via Cargo from packages.yaml (requires `dev` tag)
-- `28`: Install machine-specific Homebrew packages (Brewfile)
+- `install-sdkman`: Install SDKMAN (Java SDK manager, requires `dev` tag)
+- `install-uv`: Install uv (Python package manager)
+- `ensure-metal-toolchain`: Ensure the Xcode Metal compiler toolchain is available, gated on a Metal-dependent formula being present in the resolved `brews` for the active tag set
+- `install-packages`: Brew bundle install essential packages from packages.yaml
+- `install-sdks`: Install SDKs via SDKMAN from packages.yaml (requires `dev` tag)
+- `install-tools`: Install UV tools from packages.yaml
+- `install-bun-packages`: Install Bun global packages from packages.yaml
+- `install-cargo-packages`: Install Rust crates via Cargo from packages.yaml (requires `dev` tag)
+- `brew-bundle-install`: Install machine-specific Homebrew packages (Brewfile)
 
 **Environment Managers & AI Tooling (30-39):**
-- `35`: Install nvm (Node Version Manager)
-- `36`: Install Claude Code (AI coding assistant, requires `ai` tag)
-- `37`: Install Claude Code skills (requires `ai` tag)
-- `38`: Install Claude Code MCP servers (requires `ai` tag)
-- `39`: Install Claude Code plugins (requires `ai` tag)
+- `install-nvm`: Install nvm (Node Version Manager)
+- `install-claude-code`: Install Claude Code (AI coding assistant, requires `ai` tag)
+- `install-claude-skills`: Install Claude Code skills (requires `ai` tag)
+- `install-claude-mcp-servers`: Install Claude Code MCP servers (requires `ai` tag)
+- `install-claude-plugins`: Install Claude Code plugins (requires `ai` tag)
+- `scan-claude-skills`: Scan Claude Code skills with SkillSpector (requires `ai` tag)
+- `install-codex-cli`: Install Codex CLI (requires `ai` tag)
+- `install-herdr-core`: Install herdr-core (requires `ai` tag)
+- `install-bicep-cli`: Install the Bicep CLI through the Azure CLI (requires `dev` tag)
 
 **Environment Setup (40-49):**
-- `40`: Load Claude Code LaunchAgent (requires `ai` tag, Darwin)
-- `41`: Install SpecStory patched build (requires `ai` tag)
-- `42`: Build freshbooks-mcp-server (requires `ai`+`dev` tags, needs nvm from 35)
-- `45`: Setup GitHub authentication (git, GHCR, GitHub CLI)
-- `46`: Setup SSH GitHub authentication (SSH key + commit signing)
+- `load-claude-launchagent`: Load Claude Code LaunchAgent
+- `build-hcom-from-source`: Build hcom from source (requires `dev` tag)
+- `build-freshbooks-mcp-server`: Build freshbooks-mcp-server (requires `ai`+`dev` tags, needs nvm from `install-nvm`)
+- `setup-age-key`: Install the age private key that decrypts SOPS files (requires KeePassXC and `dev` tag)
+- `migrate-claude-md-symlinks`: Remove legacy per-profile `CLAUDE.md` symlinks (requires `ai` tag)
+- `setup-github-auth`: Setup GitHub authentication (git, GHCR, GitHub CLI; requires KeePassXC)
+- `setup-ssh-github`: Setup SSH GitHub authentication (SSH key + commit signing; requires KeePassXC)
+- `setup-azure-auth`: Setup Azure DevOps authentication for the work account (requires KeePassXC and `work` tag)
+- `setup-azure-auth-personal`: Setup Azure DevOps authentication for the personal account (requires KeePassXC and `dev` tag)
+- `setup-ccenv`: Bootstrap ccenv profile state
 
 **System Configuration (80-99):**
-- `80`: Setup Microsoft Defender (security configuration)
-- `82`: Setup Global Protect VPN (work tag, manual installation)
-- `83`: Login to Atuin shell history sync (requires KeePassXC)
-- `85`: Configure system defaults (macOS preferences including iTerm2)
-- `90`: Update hosts file (system-level modifications)
-- `91`: Setup Cloudflare Tunnel (machine-specific tunnel management)
-- `94`: Setup Syncthing folders (file synchronization service)
-- `95`: Restart Syncthing (file synchronization service)
+- `setup-microsoft-defender`: Setup Microsoft Defender (security configuration, requires `work` tag)
+- `setup-global-protect`: Setup Global Protect VPN (work tag, manual installation)
+- `login-atuin`: Login to Atuin shell history sync (requires KeePassXC)
+- `configure-system-defaults`: Configure system defaults (macOS preferences including iTerm2)
+- `setup-remote-login`: Enable Remote Login (machine-specific)
+- `update-hosts`: Update hosts file (system-level modifications)
+- `setup-cloudflare-tunnel`: Setup Cloudflare Tunnel (machine-specific tunnel management)
+- `setup-syncthing-folders`: Setup Syncthing folders (file synchronization service)
+- `restart-syncthing`: Restart Syncthing (file synchronization service)
+- `report-script-failures`: List the failures and warnings that scripts recorded during the apply
 
 ### Template-Based Scripts
 All scripts are templates to enable:

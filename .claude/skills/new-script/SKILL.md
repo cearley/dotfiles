@@ -28,11 +28,11 @@ Parse from $ARGUMENTS:
 
 - **00-09**: System Foundation (Rosetta 2)
 - **10-19**: Development Toolchains (Rust, Java/JVM)
-- **20-29**: Package Management (SDKMAN, Homebrew, SDKs, UV tools)
-- **30-39**: Environment Managers (uv, nvm, Claude Code)
+- **20-29**: Package Management (SDKMAN, uv, Homebrew, SDKs, UV tools)
+- **30-39**: Environment Managers (nvm, Claude Code)
 - **40-49**: Environment Setup (GitHub auth, shell plugins)
-- **80-89**: System Configuration (security, VPN, Defender, GlobalProtect)
-- **90-99**: Validation & Maintenance (hosts, syncthing, SSH test, system defaults)
+- **80-89**: System Configuration (Defender, GlobalProtect, Atuin, system defaults, Remote Login)
+- **90-99**: Validation & Maintenance (hosts, Cloudflare Tunnel, Syncthing, failure report)
 
 If --order is not provided, suggest an appropriate number based on the description and these existing scripts:
 

@@ -60,7 +60,7 @@ For each failure, answer:
 - **macOS ships Bash 3.2** (GPL licensing restriction). Tools that require Bash 4+ (SDKMAN, some CI scripts) will hard-exit on a stock machine.
 - **HTTPS GitHub clone** prompts for credentials; GitHub dropped password auth in 2021. Public repos clone without auth; private repos need a token or SSH.
 - **Xcode CLT stubs** (`/usr/bin/git`, `/usr/bin/clang`) exist on every macOS install but may trigger a GUI install dialog on first run rather than working silently.
-- **Script execution ordering** in chezmoi (positions 20–29 = package management) means a tool installed at position 23 is NOT available to a script at position 20.
+- **Script execution ordering** in chezmoi (positions 20–29 = package management) means a tool installed by `install-packages` is NOT available to a script that runs before it, such as `install-sdkman`.
 
 ## Step 5 — Propose Fixes
 
@@ -109,10 +109,10 @@ End with a concrete recommendation:
 **Category**: Dependency/Version
 **Root cause**: `curl ... | bash` pipes to /bin/bash which is Bash 3.2. SDKMAN's
   installer hard-exits when it detects Bash < 4.
-**Affected file**: home/.chezmoiscripts/run_once_before_darwin-20-install-sdkman.sh.tmpl:25
+**Affected file**: the `install-sdkman` script, line 25
 **Fix**: Install Homebrew's `bash` inline before the curl, then pipe to
   `/opt/homebrew/bin/bash`
-**Alternatives**: Move SDKMAN to position 24 (after Homebrew packages install bash) —
+**Alternatives**: Move SDKMAN after `install-packages`, which installs bash —
   rejected because it requires renumbering and the inline install is self-contained.
 
 #### [FRICTION] README placeholder text ran literally

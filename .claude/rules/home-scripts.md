@@ -11,6 +11,8 @@ Guidance specific to editing scripts and templates under this directory.
 
 Naming grammar and position assignment are covered by the `/new-script` skill. Current execution order is authoritative in the filenames themselves — run `ls home/.chezmoiscripts/` rather than trusting a hand-maintained table (one drifted out of sync in commit `6f3790c`). Each position number must be unique.
 
+Everywhere else (comments, docs, messages, failure and warning names, tests), refer to a script by the descriptive part of its filename, e.g. `install-packages`, never by its number (`script NN`, `darwin-NN`): numbers change when scripts are reordered, and every script has `darwin` in its name.
+
 ### Shared Utilities
 
 **Source shared utilities in all scripts:**

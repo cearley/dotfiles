@@ -28,7 +28,7 @@ The `brew_args` key SHALL be an optional YAML mapping at the category level (e.g
 - **AND** no other formula's rendering SHALL be affected
 
 ### Requirement: brew_args Collection in Install Script
-The `run_onchange_before_darwin-23-install-packages.sh.tmpl` template SHALL collect `brew_args` maps from all active categories via the `package-layer-items` partial, using the same category-iteration logic already applied to `brew_env`.
+The `install-packages` template SHALL collect `brew_args` maps from all active categories via the `package-layer-items` partial, using the same category-iteration logic already applied to `brew_env`.
 
 #### Scenario: Collection uses the shared partial
 - **WHEN** the template resolves `brew_args` for the active tag set

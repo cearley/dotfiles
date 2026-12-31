@@ -3,7 +3,7 @@
 Code plugin's skills actually installed in any configured profile. Read-only: never
 installs, removes, or modifies any plugin or skill.
 
-Complements run_onchange_after_darwin-36-5-scan-claude-skills.sh.tmpl, which already scans
+Complements the scan-claude-skills setup script, which already scans
 chezmoi-managed skills (home/dot_claude/skills + this repo's own local claude-plugins
 marketplace) on every `chezmoi apply`. Remote marketplace plugins aren't chezmoi-content-
 controlled -- multiple cached versions pile up with no stable "active" marker on disk, and
@@ -59,7 +59,7 @@ MAX_SKILLS = 128
 
 def _load_excluded_suffixes() -> list[str]:
     """Plugin-id suffixes to skip: any "@..." line in the shared exclude file -- this repo's
-    own local marketplace (already scanned, from source, by darwin-36-5) and Anthropic's
+    own local marketplace (already scanned, from source, by scan-claude-skills) and Anthropic's
     first-party marketplaces (different trust tier, near-zero signal, not worth the runtime).
     """
     if not EXCLUDE_FILE.is_file():

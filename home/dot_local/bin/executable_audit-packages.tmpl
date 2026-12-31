@@ -16,7 +16,7 @@ source "$HOME/.local/lib/audit-claude-code.sh"
 # PACKAGES_YAML comes from the sourced library above — it computes the identical path from
 # .chezmoi.sourceDir, so this caller doesn't redeclare it.
 
-# Machine-specific Brewfile (script 28's darwin-28-brew-bundle-install source),
+# Machine-specific Brewfile (what the brew-bundle-install script installs),
 # resolved the same way that script does, so packages declared only there
 # aren't reported as Homebrew orphans.
 {{ $settings := includeTemplate "machine-settings" . | fromJson }}

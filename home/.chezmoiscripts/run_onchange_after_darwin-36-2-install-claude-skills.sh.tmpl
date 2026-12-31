@@ -7,7 +7,7 @@ set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
 
-# Load nvm so npx is available (installed at position 35)
+# Load nvm so npx is available (installed by install-nvm)
 export NVM_DIR="$HOME/.nvm"
 # shellcheck disable=SC1091
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
@@ -30,7 +30,5 @@ CLAUDE_CONFIG_DIR="$HOME/.claude" npx skills update -g -y
 CLAUDE_CONFIG_DIR="$HOME/.claude" npx skills add {{ . }} -g -a claude-code -y
 {{ end -}}
 {{- end }}
-
 print_message "success" "Claude Code skills installed."
-
 {{ end -}}

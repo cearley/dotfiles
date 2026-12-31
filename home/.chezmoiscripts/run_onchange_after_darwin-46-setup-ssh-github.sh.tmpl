@@ -14,7 +14,7 @@
 # Chezmoi script for end-to-end SSH key setup for GitHub.
 # Handles key generation, SSH agent loading with macOS Keychain,
 # authentication and signing key registration on GitHub, and connectivity verification.
-# Runs after GitHub auth setup (45) on macOS.
+# Runs after setup-github-auth on macOS.
 #
 {{- if $pubKeyMatches }}
 # run_onchange trigger - id_ed25519.pub hash: {{ include $pubKeyPath | sha256sum }}

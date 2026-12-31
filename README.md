@@ -53,7 +53,7 @@ Scripts in `home/.chezmoiscripts/` use structured naming: `{frequency}_{timing}_
 - **10-19**: Development Toolchains (Rust)
 - **20-29**: Package Management (SDKMAN, Homebrew packages, SDKs, UV tools, Bun packages, Cargo crates, machine-specific Brewfiles)
 - **30-39**: Environment Managers & AI Tooling (nvm, Claude Code, skills, MCP servers, plugins, Codex CLI, herdr-core)
-- **40-49**: Environment Setup (Claude LaunchAgent, SpecStory, GitHub/SSH auth)
+- **40-49**: Environment Setup (Claude LaunchAgent, hcom, GitHub/SSH/Azure auth)
 - **80-99**: System Configuration (security, VPN, sync services, defaults, validation)
 
 ### Shared Utilities

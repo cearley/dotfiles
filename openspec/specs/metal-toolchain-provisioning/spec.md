@@ -9,7 +9,7 @@ don't fail with an opaque `xcrun metal` error on a fresh machine.
 ## Requirements
 
 ### Requirement: Metal Toolchain Check Gated by Formula Presence
-The Metal toolchain check script SHALL only execute when a formula from a short, explicit list of Metal-dependent formula names (initially: `jundot/omlx/omlx`) is present in the `brews` resolved for the machine's active tag set, via the same `package-layer-items` partial used by `darwin-23`. The script SHALL NOT gate on a tag name as a proxy for this.
+The Metal toolchain check script SHALL only execute when a formula from a short, explicit list of Metal-dependent formula names (initially: `jundot/omlx/omlx`) is present in the `brews` resolved for the machine's active tag set, via the same `package-layer-items` partial used by `install-packages`. The script SHALL NOT gate on a tag name as a proxy for this.
 
 #### Scenario: Metal-dependent formula present
 - **WHEN** `jundot/omlx/omlx` (or any other name in the script's Metal-dependent formula list) appears in the `brews` resolved for the machine's active tag set
@@ -82,7 +82,7 @@ The script SHALL follow this repo's existing non-fatal-failure convention for op
 #### Scenario: Download fails
 - **WHEN** `xcodebuild -downloadComponent MetalToolchain` exits non-zero
 - **THEN** the script SHALL print a warning via `print_message "warning"`
-- **AND** SHALL exit 0 so remaining scripts (including `darwin-23`, which installs the Metal-dependent formula) still run
+- **AND** SHALL exit 0 so remaining scripts (including `install-packages`, which installs the Metal-dependent formula) still run
 - **AND** the Metal-dependent formula's build SHALL be left to fail on its own and report its own error, rather than the toolchain script masking that failure
 
 #### Scenario: Download succeeds

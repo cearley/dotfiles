@@ -2,7 +2,7 @@
      source of truth for every script that needs to enumerate them, replacing five
      independent inline derivations of claude_envs -> profile name/dir/baseline
      (check-claude-overrides, uninstall-claude-plugin-everywhere, audit-claude-code.sh,
-     the darwin-44 CLAUDE.md-symlink migration, claude-tooling-write-guard).
+     the migrate-claude-md-symlinks script, claude-tooling-write-guard).
 
      Resolves `claude_envs` from this machine's config the same way every current caller
      already does (`includeTemplate "machine-settings" .` -> `.claude_envs`, defaulting to

@@ -28,8 +28,8 @@ Catalog and usage examples moved to `home/.chezmoitemplates/CLAUDE.md` (loads au
 1. **No hardcoded secrets** - Two-tier model: KeePassXC for secrets used outside chezmoi-rendered files (default), SOPS+age-encrypted repo files only for secrets that exist solely to render chezmoi-managed files — see `openspec/specs/secret-management/` and `openspec/specs/sops-age-encryption/`
 2. **Consistent messaging** - Always use shared utilities for script output
 3. **Platform wrapping** - Darwin scripts must use conditional templates
-4. **Script ordering** - Machine-specific Brewfile (position 28) must always be last in the package management group (20-29)
-5. **`trusted` list invariant** - `packages.yaml` has a `packages.darwin.trusted` list used by script 23 to emit `trusted: true` in the Brewfile for third-party taps and formulae. **Every third-party tap or formula added to any category must also appear in `trusted:`**, or it will install without the trust flag. The lists must be kept in sync manually — CI (`lint_invariants`) fails if they differ, but nothing checks locally.
+4. **Script ordering** - `brew-bundle-install` (the machine-specific Brewfile) must always be last in the package management group (20-29)
+5. **`trusted` list invariant** - `packages.yaml` has a `packages.darwin.trusted` list used by the `install-packages` script to emit `trusted: true` in the Brewfile for third-party taps and formulae. **Every third-party tap or formula added to any category must also appear in `trusted:`**, or it will install without the trust flag. The lists must be kept in sync manually — CI (`lint_invariants`) fails if they differ, but nothing checks locally.
 
 ## Non-Interactive Operation
 - `chezmoi diff` fails without a TTY (KeePassXC requires interactive prompt); use `chezmoi status` or `chezmoi managed` instead

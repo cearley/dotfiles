@@ -10,7 +10,7 @@ Global Protect setup SHALL only execute on machines with the `work` tag.
 
 #### Scenario: Work tag present
 - **WHEN** chezmoi applies configuration with the `work` tag selected
-- **THEN** the GlobalProtect setup script SHALL execute at position 82
+- **THEN** the GlobalProtect setup script SHALL execute
 
 #### Scenario: Work tag absent
 - **WHEN** the `work` tag is not selected
@@ -87,8 +87,7 @@ The GlobalProtect setup script SHALL execute in the system configuration stage.
 
 #### Scenario: Script position
 - **WHEN** scripts execute in order
-- **THEN** the GlobalProtect setup SHALL run at position 82
-- **AND** SHALL be in the 80-99 range (system configuration stage)
+- **THEN** the GlobalProtect setup SHALL be in the 80-99 range (system configuration stage)
 - **AND** SHALL execute after package installation and environment setup
 
 ## Design Decisions
@@ -115,8 +114,8 @@ Using `wait_for_app_installation()` provides:
 - Clear feedback during manual installation
 - Graceful handling of timeouts or cancellations
 
-### Position 82 Execution Order
-Placing the script at position 82 ensures:
+### Execution Order
+Running the script in the system configuration stage (80-99) ensures:
 - Core system setup is complete
 - Shared utilities are available
 - User environment is configured

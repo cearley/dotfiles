@@ -44,7 +44,7 @@ packages:
       - 'direnv'                       # Load/unload environment variables based on $PWD
       - 'fd'                           # Simple, fast and user-friendly alternative to find
       - 'fzf'                          # Command-line fuzzy finder written in Go
-      - 'gh'                           # GitHub CLI; scripts 45 and 46 and git's credential helper need it
+      - 'gh'                           # GitHub CLI; the GitHub setup scripts and git's credential helper need it
       - 'git'                          # Distributed revision control system
       - 'gitleaks'                     # Secret scanner, run before every commit (see dot_gitconfig.tmpl)
       - 'jq'                           # Lightweight and flexible command-line JSON processor
@@ -177,7 +177,7 @@ packages:
       - 'supabase/tap'
       brew_args:
         jundot/omlx/omlx:
-        - 'with-custom-kernel'          # Requires the Metal compiler toolchain (see darwin-22)
+        - 'with-custom-kernel'          # Requires the Metal compiler toolchain (see ensure-metal-toolchain)
       tap_urls:
         jundot/omlx: 'https://github.com/jundot/omlx' # Repo is named "omlx", not "homebrew-omlx", so brew's tap-name convention can't find it; needs an explicit clone URL
       brews:
@@ -201,7 +201,7 @@ packages:
       - 'block-goose'                  # Open source, extensible AI agent that goes beyond code suggestions
       - 'chatgpt'                      # OpenAI's ChatGPT desktop app
       - 'claude'                       # Anthropic's official Claude AI desktop app
-      - 'herdr-app'                    # Herdr desktop app (its core, hc, is installed by script darwin-38)
+      - 'herdr-app'                    # Herdr desktop app (its core, hc, is installed by the install-herdr-core script)
       - 'manaflow-ai/cmux/cmux'        # Ghostty-based terminal with vertical tabs and notifications for AI coding agents
       #- 'copilot-cli'
       - 'copilot-cli@prerelease'       # Brings the power of Copilot coding agent directly to your terminal

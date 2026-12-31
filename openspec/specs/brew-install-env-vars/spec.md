@@ -20,7 +20,7 @@ The `brew_env` key SHALL be an optional YAML mapping at the category level (e.g.
 - **AND** no entry in those lists SHALL be changed to a mapping to accommodate env var needs
 
 ### Requirement: brew_env Collection in Install Script
-The `run_onchange_before_darwin-23-install-packages.sh.tmpl` template SHALL collect `brew_env` maps from all active categories using the same category-iteration logic applied to `brews` and `casks`.
+The `install-packages` template SHALL collect `brew_env` maps from all active categories using the same category-iteration logic applied to `brews` and `casks`.
 
 #### Scenario: Template renders export statements for active categories
 - **WHEN** the template is rendered

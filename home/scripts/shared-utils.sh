@@ -191,7 +191,7 @@ prompt_ready() {
 # Record a script failure so the script re-runs on the next `chezmoi apply` without
 # aborting this one. Pair with the "failure-stamp" template embedded in the script.
 # <name>.last-failure is the retry trigger and is never removed; <name>.pending is
-# listed and removed by the end-of-apply summary (darwin-99).
+# listed and removed by the end-of-apply summary (report-script-failures).
 # Usage: record_script_failure <name>
 record_script_failure() {
     local stamp_dir="$HOME/.local/state/chezmoi-scripts"
@@ -203,8 +203,8 @@ record_script_failure() {
     print_message "warning" "Recorded failure — this script will run again on the next 'chezmoi apply'"
 }
 
-# Record a non-fatal warning for the end-of-apply summary (darwin-99), without marking the
-# script for retry (unlike record_script_failure's .pending stamp). Only the message is shown;
+# Record a non-fatal warning for the end-of-apply summary (report-script-failures), without marking
+# the script for retry (unlike record_script_failure's .pending stamp). Only the message is shown;
 # the name just keeps scripts from overwriting each other's warning.
 # Usage: record_script_warning <name> <message>
 record_script_warning() {

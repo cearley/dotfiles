@@ -13,7 +13,7 @@
 
      Ordering constraint: chezmoi renders every .tmpl target during Read(),
      before it runs any script — so a run_onchange_ script's numeric position
-     (e.g. the age-key installer at darwin-43) does NOT guarantee it has run
+     (e.g. the setup-age-key script) does NOT guarantee it has run
      before a template calling this partial is rendered in the same apply.
      A consumer whose plaintext depends on an age key that a script installs
      must not let a missing key hard-fail this partial (aborting Read() for

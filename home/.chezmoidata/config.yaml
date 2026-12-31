@@ -47,7 +47,7 @@
 #                     (same entry schema as the `syncthing_shared_folders` key in
 #                     `.chezmoidata/syncthing.yaml`), or a bare string naming a top-level
 #                     chezmoi data key to resolve dynamically at template-render time (e.g.
-#                     `syncthing_shared_folders`). The setup script (position 94) resolves the
+#                     `syncthing_shared_folders`). The `setup-syncthing-folders` script resolves the
 #                     reference, then adds missing folders and reconciles versioning and ignore
 #                     patterns on every `chezmoi apply`. Device sharing is managed separately
 #                     via the Syncthing Web UI.

@@ -15,13 +15,13 @@ SCRIPTS = ROOT / "home/.chezmoiscripts"
 
 class MacAppStoreInstallationTests(unittest.TestCase):
     def test_apps_are_attempted_without_legacy_icloud_preferences(self):
-        for position in (23, 28):
+        for script in ("install-packages", "brew-bundle-install"):
             for failure in (False, True):
-                with self.subTest(position=position, failure=failure):
-                    self.check_installer(position, failure)
+                with self.subTest(script=script, failure=failure):
+                    self.check_installer(script, failure)
 
-    def check_installer(self, position, failure):
-        template = next(SCRIPTS.glob(f"*darwin-{position}-*.tmpl"))
+    def check_installer(self, name, failure):
+        template = next(SCRIPTS.glob(f"*-{name}.sh.tmpl"))
         with tempfile.TemporaryDirectory() as directory:
             scratch = Path(directory)
             bin_dir = scratch / "bin"
@@ -70,7 +70,7 @@ fi
             ).stdout
             brewfile = scratch / "Brewfile"
             brewfile.write_text('mas "Test App", id: 123456789\n')
-            if position == 28:
+            if name == "brew-bundle-install":
                 rendered = "\n".join(
                     f'brewfile="{brewfile}"' if line.startswith("brewfile=") else line
                     for line in rendered.splitlines()
@@ -97,8 +97,8 @@ fi
             self.assertTrue(capture.exists(), result.stdout + result.stderr)
             self.assertIn('mas "Test App", id: 123456789', capture.read_text())
             self.assertNotIn("Not signed into iCloud", result.stdout)
-            name = {23: "homebrew-packages", 28: "machine-brewfile"}[position]
-            stamp = scratch / f".local/state/chezmoi-scripts/{name}.pending"
+            stamp_name = {"install-packages": "homebrew-packages", "brew-bundle-install": "machine-brewfile"}[name]
+            stamp = scratch / f".local/state/chezmoi-scripts/{stamp_name}.pending"
             self.assertEqual(stamp.exists(), failure, result.stdout + result.stderr)
 
 

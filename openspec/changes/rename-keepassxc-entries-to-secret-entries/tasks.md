@@ -8,7 +8,7 @@
 - [x] 2.1 `home/private_dot_ssh/private_id_ed25519.tmpl` — rename `$keepassxcEntries` → `$secretEntries` and the `index $settings "keepassxc_entries"` lookup to `"secret_entries"`
 - [x] 2.2 `home/private_dot_ssh/id_ed25519.pub.tmpl` — same rename
 - [x] 2.3 `home/private_dot_ssh/known_hosts.tmpl` — same rename
-- [x] 2.4 `home/.chezmoiscripts/run_onchange_after_darwin-46-setup-ssh-github.sh.tmpl` — same rename
+- [x] 2.4 the `setup-ssh-github` script — same rename
 
 ## 3. Update reusable template docs
 

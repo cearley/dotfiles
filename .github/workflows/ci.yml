@@ -45,7 +45,7 @@ jobs:
           # installed from a third-party tap (owner/tap/formula form), must
           # also appear in packages.darwin.trusted or it silently installs
           # without `trusted: true` in the generated Brewfile (see
-          # run_onchange_before_darwin-23-install-packages.sh.tmpl).
+          # the install-packages script).
           yq -o=json home/.chezmoidata/packages.yaml > /tmp/packages.json
           result="$(jq -r '
             .packages.darwin as $d

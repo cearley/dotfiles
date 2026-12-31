@@ -5,7 +5,7 @@ The per-machine `keepassxc_entries` map in `home/.chezmoidata/config.yaml` only 
 ## What Changes
 
 - **BREAKING** (internal data format only, no functional/behavioral effect): rename the `keepassxc_entries` key to `secret_entries` in every machine section of `home/.chezmoidata/config.yaml`.
-- Update every template that reads this map (`home/private_dot_ssh/private_id_ed25519.tmpl`, `home/private_dot_ssh/id_ed25519.pub.tmpl`, `home/private_dot_ssh/known_hosts.tmpl`, `home/.chezmoiscripts/run_onchange_after_darwin-46-setup-ssh-github.sh.tmpl`) to look up `secret_entries` instead of `keepassxc_entries`, including renaming local template variables (e.g. `$keepassxcEntries` → `$secretEntries`) for consistency.
+- Update every template that reads this map (`home/private_dot_ssh/private_id_ed25519.tmpl`, `home/private_dot_ssh/id_ed25519.pub.tmpl`, `home/private_dot_ssh/known_hosts.tmpl`, the `setup-ssh-github` script) to look up `secret_entries` instead of `keepassxc_entries`, including renaming local template variables (e.g. `$keepassxcEntries` → `$secretEntries`) for consistency.
 - Update doc comments and examples referencing `keepassxc_entries` in `home/.chezmoitemplates/machine-config`, `home/.chezmoitemplates/machine-settings`, `home/.chezmoitemplates/CLAUDE.md`, and `README.md`.
 - No change to how the entry is actually retrieved: `keepassxcAttribute`/`keepassxcAttachment` calls at each call site are unchanged — only the map name and its key lookups change. All secrets in this repo remain KeePassXC-backed today.
 
@@ -22,7 +22,7 @@ The per-machine `keepassxc_entries` map in `home/.chezmoidata/config.yaml` only 
 
 - `home/.chezmoidata/config.yaml` — rename `keepassxc_entries` to `secret_entries` for all three machines (MacBook Pro, Mac Studio, Mac mini).
 - `home/private_dot_ssh/private_id_ed25519.tmpl`, `id_ed25519.pub.tmpl`, `known_hosts.tmpl` — update key lookup and local variable name.
-- `home/.chezmoiscripts/run_onchange_after_darwin-46-setup-ssh-github.sh.tmpl` — update key lookup and local variable name.
+- the `setup-ssh-github` script — update key lookup and local variable name.
 - `home/.chezmoitemplates/machine-config`, `home/.chezmoitemplates/machine-settings` — update doc-comment examples.
 - `home/.chezmoitemplates/CLAUDE.md`, `README.md` — update prose examples.
 - `openspec/specs/secret-management/spec.md`, `openspec/specs/machine-config/spec.md` — requirement/example text updates via this change's spec deltas.

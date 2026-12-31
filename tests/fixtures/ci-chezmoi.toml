@@ -19,6 +19,6 @@
     # gives minimal, headless-safe CI coverage. Any optional tag (work,
     # dev, ai, personal, datascience, mobile) may pull in a run_once_/
     # run_onchange_ script that opens a GUI installer and waits
-    # indefinitely for a human (e.g. darwin-80-setup-microsoft-defender,
+    # indefinitely for a human (e.g. setup-microsoft-defender,
     # gated on "work") -- those can never complete on a headless runner.
     tags = []

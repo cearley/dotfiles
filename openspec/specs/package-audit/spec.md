@@ -32,7 +32,7 @@ The system SHALL deploy the audit script directly to a PATH-resident directory s
 - **AND** `audit-packages --help` SHALL print the usage message
 
 ### Requirement: Active-Tag-Aware Declared Set
-The audit SHALL compute the "declared" set of packages using only the chezmoi tags that are active on the invoking machine. For Homebrew formulae, casks, and taps specifically, the declared set SHALL be the union of `packages.yaml`'s tag-gated entries and the machine-specific Brewfile's entries (the Brewfile that `run_onchange_before_darwin-28-brew-bundle-install.sh.tmpl` installs), since both are legitimate declaration sources for what the install scripts actually manage on this machine.
+The audit SHALL compute the "declared" set of packages using only the chezmoi tags that are active on the invoking machine. For Homebrew formulae, casks, and taps specifically, the declared set SHALL be the union of `packages.yaml`'s tag-gated entries and the machine-specific Brewfile's entries (the Brewfile that `brew-bundle-install` installs), since both are legitimate declaration sources for what the install scripts actually manage on this machine.
 
 #### Scenario: Tags read from chezmoi config
 - **WHEN** the audit script runs

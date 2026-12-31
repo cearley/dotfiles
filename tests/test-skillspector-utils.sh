@@ -145,11 +145,11 @@ check "severity gate: HIGH now also triggers the baseline recheck" "$ok"
 [[ "$rechecked" == *"med-skill"* ]] && ok=0 || ok=1
 check "severity gate: MEDIUM still does not trigger the baseline recheck" "$ok"
 
-# Scripts 36-5 and 99: the end-of-apply warning names each flagged skill, with baselines applied
+# scan-claude-skills and report-script-failures: the end-of-apply warning names each flagged skill, with baselines applied
 # (crit-skill's baseline lowers it to CAUTION).
-for name in 36-5-scan-claude-skills 99-report-script-failures; do
+for name in scan-claude-skills report-script-failures; do
     "$REPO_ROOT/tests/run-template" --inline \
-        "{{ with merge (dict \"tags\" (list \"ai\") \"chezmoi\" (dict \"os\" \"darwin\" \"sourceDir\" \"$REPO_ROOT/home\")) . }}$(cat "$REPO_ROOT"/home/.chezmoiscripts/*darwin-"$name".sh.tmpl){{ end }}" >"$scratch/$name"
+        "{{ with merge (dict \"tags\" (list \"ai\") \"chezmoi\" (dict \"os\" \"darwin\" \"sourceDir\" \"$REPO_ROOT/home\")) . }}$(cat "$REPO_ROOT"/home/.chezmoiscripts/*-"$name".sh.tmpl){{ end }}" >"$scratch/$name"
 done
 apply_home="$scratch/home"
 mkdir -p "$apply_home/.claude/skills" "$apply_home/.local/lib/skillspector-baselines" \
@@ -159,18 +159,18 @@ echo "version: 2" >"$apply_home/.local/lib/skillspector-baselines/crit-skill.yam
 run_script() { # <script name>
     HOME="$apply_home" LANG=C PATH="$fake_bin:$PATH" bash "$scratch/$1" 2>&1
 }
-run_script 36-5-scan-claude-skills >/dev/null
+run_script scan-claude-skills >/dev/null
 expected="[WARNING] Additional warnings from this apply:
 [WARNING]   The skill scan flagged 8 skills. To review them, run /skillspector-triage in Claude Code.
         DO_NOT_INSTALL: high-skill, high-skill (plugin)
         CAUTION: crit-skill, med-skill, partial-skill, crit-skill (plugin),
           med-skill (plugin), partial-skill (plugin)
         Reports: ~/.claude/.skillspector-reports/"
-summary="$(run_script 99-report-script-failures)"
+summary="$(run_script report-script-failures)"
 [[ "$summary" == "$expected" ]] && ok=1 || ok=0
 check "summary: names the flagged skills by recommendation" "$ok"
 [[ "$ok" == 1 ]] || diff <(echo "$expected") <(echo "$summary") || true
-[[ -z "$(run_script 99-report-script-failures)" ]] && ok=1 || ok=0
+[[ -z "$(run_script report-script-failures)" ]] && ok=1 || ok=0
 check "summary: is shown once" "$ok"
 
 echo ""

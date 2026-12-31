@@ -1,6 +1,6 @@
 # Syncthing shared-folder data, referenced by machines' `syncthing_folders` property via a
 # name-based string reference (`syncthing_folders: syncthing_shared_folders`), resolved
-# dynamically by the setup script (position 94) at template-render time.
+# dynamically by the setup-syncthing-folders script at template-render time.
 #
 # Entry schema (same shape used by a machine's own inline `syncthing_folders` list):
 #   id         - Syncthing folder ID (must match across machines for the same shared folder)

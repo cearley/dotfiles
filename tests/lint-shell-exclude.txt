@@ -4,7 +4,6 @@
 home/.chezmoiscripts/run_after_darwin-99-report-script-failures.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-35-install-nvm.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-36-1-install-claude-code.sh.tmpl
-home/.chezmoiscripts/run_onchange_after_darwin-36-2-install-claude-skills.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-36-3-install-claude-mcp-servers.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-36-4-install-claude-plugins.sh.tmpl
 home/.chezmoiscripts/run_onchange_after_darwin-37-install-codex-cli.sh.tmpl
