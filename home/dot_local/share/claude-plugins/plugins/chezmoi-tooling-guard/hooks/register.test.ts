@@ -274,6 +274,45 @@ test('Bash: read-only execution of a managed script is allowed', async ($, on) =
   expect(result.decision).toBe('allow');
 });
 
+const MANAGED_SCRIPT = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
+const OTHER_MANAGED = `${HOME}/.claude/rules/global-preferences.md`;
+
+async function decideManagedScript($: any, on: any, command: string) {
+  envMocks(on, { [MANAGED_SCRIPT]: `${SRC}/check-drift.sh`, [OTHER_MANAGED]: `${SRC}/global-preferences.md.tmpl` });
+  fsMocks(on);
+  return (await $.tool.check({ tool: 'Bash', input: { command } })).decision;
+}
+
+for (const [name, command] of [
+  ['by path', `${MANAGED_SCRIPT} authorize chezmoi once`],
+  ['with ~', '~/.claude/skills/setup-memory-workflow/scripts/check-drift.sh status-bloat'],
+  ['quoted with $HOME', '"$HOME/.claude/skills/setup-memory-workflow/scripts/check-drift.sh" status-bloat'],
+  ['after && and before a pipe', `cd /tmp && ${MANAGED_SCRIPT} status-bloat 2>&1 | tail -3`],
+  ['on its own line', `cd /tmp\n${MANAGED_SCRIPT} status-bloat`],
+  ['redirected to an unmanaged file', `${MANAGED_SCRIPT} status-bloat > /tmp/out`],
+]) {
+  test(`Bash: running a managed script directly is allowed (${name})`, async ($, on) => {
+    expect(await decideManagedScript($, on, command)).toBe('allow');
+  });
+}
+
+for (const [name, command] of [
+  ['a redirect onto it', `> ${MANAGED_SCRIPT}`],
+  ['a >| redirect onto it', `echo x >| ${MANAGED_SCRIPT}`],
+  ['a continued line that writes to it', `cp /tmp/a \\\n${MANAGED_SCRIPT}`],
+  ['an escaped separator before it', `cp /tmp/a\\; ${MANAGED_SCRIPT}`],
+  ['a heredoc body feeding xargs rm', `xargs rm <<EOF\n${MANAGED_SCRIPT}\nEOF`],
+  ['a multi-line array later removed', `files=(\n${MANAGED_SCRIPT}\n); rm "\${files[@]}"`],
+  ['an assignment later removed', `f=${MANAGED_SCRIPT}; rm $f`],
+  ['a run followed by a write to it', `${MANAGED_SCRIPT} && rm ${MANAGED_SCRIPT}`],
+  ['a run whose argument is another managed file', `${MANAGED_SCRIPT} ${OTHER_MANAGED}`],
+  ['a run redirected onto another managed file', `${MANAGED_SCRIPT} > ${OTHER_MANAGED}`],
+]) {
+  test(`Bash: a managed script path is still denied for ${name}`, async ($, on) => {
+    expect(await decideManagedScript($, on, command)).toBe('deny');
+  });
+}
+
 test('Bash: grep of a managed path is allowed', async ($, on) => {
   const target = `${HOME}/.claude/skills/setup-memory-workflow/scripts/check-drift.sh`;
   envMocks(on, { [target]: `${SRC}/dot_claude/skills/setup-memory-workflow/scripts/check-drift.sh` });

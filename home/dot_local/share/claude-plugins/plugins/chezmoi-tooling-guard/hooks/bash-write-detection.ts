@@ -27,6 +27,16 @@ const WRITE_INDICATOR =
 const REDIRECT_BEFORE = /(?:\d+)?&?>{1,2}\|?\s*$/;
 const UNSAFE_FIND_FLAGS = /(^|\s)-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b/;
 
+// Whether the candidate is itself the command being run (`<managed> args`).
+// An empty `before` isn't proof on its own: segmentBoundaries also splits at a
+// line continuation, `>|`, an escaped separator, and each line of a heredoc
+// body or multi-line array, where the path is data or a write target.
+// shortcut: any earlier `<<` or `=(` denies, even one already closed; track
+// where they close if that starts blocking real commands.
+function isCommandPosition(command: string, segStart: number, before: string): boolean {
+  return /^\s*["']?$/.test(before) && !/\\[;&|\n]$|>\|$|<<|=\(/.test(command.slice(0, segStart));
+}
+
 // True only for a provably-safe read or script-execution use of the candidate
 // at `matchStart`. Everything else, including an unrecognized verb, returns
 // false and keeps today's deny: fail closed, not fail open.
@@ -35,6 +45,7 @@ function isSafeReadOrExec(command: string, bounds: number[], matchStart: number)
   const before = command.slice(segStart, matchStart);
   if (REDIRECT_BEFORE.test(before)) return false;
   if (hasUnclosedSubshellOrBacktick(before)) return false;
+  if (isCommandPosition(command, segStart, before)) return true;
   const verb = leadingVerb(before);
   if (!verb) return false;
   if (READ_VERBS.has(verb)) return true;
