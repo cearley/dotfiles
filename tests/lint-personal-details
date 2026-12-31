@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Block emails, private chezmoi config values, listed private names and risky files in commits.
+"""Block emails, phone numbers, street addresses, private chezmoi config values, listed private names and
+risky files in commits.
 
 Prints where each one is, never the value. The dotfiles repo is public, so the values themselves
 are read from `chezmoi data` and its encrypted .private-names.sops, not listed here.
@@ -19,6 +20,21 @@ EMAIL = re.compile(r"[\w.+%-]+@(?:[\w-]+\.)+[A-Za-z]{2,}")
 ALLOWED_EMAIL = re.compile(
     r"(?:git|noreply)@.*|.*@(?:.*\.)?(?:users\.noreply\.github\.com|example\.(?:com|org|net)|example|test|invalid)",
     re.IGNORECASE,
+)
+# shortcut: a bare 10-digit number isn't matched, because most are IDs or timestamps.
+PHONE = re.compile(
+    r"(?<![\w.+/=-])(?:\+?1[ .-]?)?"
+    r"(?:\([2-9]\d{2}\) ?(?!555[ .-]01)[2-9]\d{2}[ .-]|[2-9]\d{2}([ .-])(?!555[ .-]01)[2-9]\d{2}\1)\d{4}(?![\w-]|\.\d)"
+    r"|(?<!\w)\+1(?!\d{3}55501)[2-9]\d{9}(?!\w)"
+    r"|(?<!\w)\+(?!\d{4}-\d\d-\d\d)[2-9](?:[ .()-]{0,2}\d){8,14}(?!\w)"
+)
+# shortcut: only capitalized street names are matched, because "2 steps in the way" is ordinary text.
+ADDRESS = re.compile(
+    r"(?<![\w.])\d{1,6}[A-Za-z]? (?!Google Drive)(?:(?:[NSEW]|[NS][EW])\.? )?"
+    r"(?:(?:[A-Z][A-Za-z.'-]*|\d{1,3}(?:st|nd|rd|th)) ){1,4}"
+    r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Terrace|Ter|Circle|Cir"
+    r"|Highway|Hwy|Parkway|Pkwy)\b"
+    r"|(?i:\bP\.? ?O\.? Box \d+)"
 )
 PRIVATE_KEY = re.compile(
     r"azure_|work_|microsoft_email$|gh_commit_email_primary_work$|gh_(?:packages|nuget|maven|pip)_"
@@ -143,6 +159,10 @@ def main():
             kinds.append("private name")
         if any(not ALLOWED_EMAIL.fullmatch(email) for email in EMAIL.findall(text)):
             kinds.append("email address")
+        if PHONE.search(text):
+            kinds.append("phone number")
+        if ADDRESS.search(text):
+            kinds.append("street address")
         for kind in kinds:
             found = True
             print(f"{path}:{number}: {kind}", file=sys.stderr)

@@ -72,6 +72,28 @@ check "removing an address works" test "$rc" -eq 0
 try_commit notes.md "git@github.com me@example.com 1+x@users.noreply.github.com noreply@anthropic.com checkout@v4.2.1"
 check "placeholder and noreply addresses work" test "$rc" -eq 0
 
+# Split by an empty string for the same reason as the email.
+for phone in "(212) 7""36-5000" "(212)7""36-5000" "212-7""36-5000" "212.7""36.5000" "212 7""36 5000" "+1 212 7""36 5000" \
+    "1-212-7""36-5000" "+1212""7365000" "+44 20 ""7946 0958" "+4420""79460958" "+49 (30) ""901820"; do
+    try_commit notes.md "call $phone."
+    check "a phone number is blocked: $phone" has "$rc $out" "1 notes.md:1: phone number"
+done
+check "the phone number isn't printed" lacks "$out" "$phone"
+for address in "42 ""Elm Street" "1600 ""Pennsylvania Ave NW" "7 N. ""Oak Hill Rd." "221B ""Baker St" "350 ""5th Avenue" "P.O. ""Box 12" "po ""box 12"; do
+    try_commit notes.md "at $address, Springfield"
+    check "a street address is blocked: $address" has "$rc $out" "1 notes.md:1: street address"
+done
+check "the street address isn't printed" lacks "$out" "$address"
+try_commit notes.md "message test" "Ask at 42 ""Elm Street"
+check "a commit message is checked for addresses" has "$rc $out" "1 commit message:1: street address"
+for text in "202-555-0143 (202) 555-0100 +1 202 555 0199 +12025550143" "6746771292 1767225600 1767225600123" \
+    "2026-12-31 23:38:51 +0000 2026-12-31T23:38:51-05:00" "+2026-12-31 10:20" "127.0.0.1:8080 192.168.100.2000 v212.736.5000.1" \
+    "sha 2127365000abcdef 0dd0c0de-0000-4000-8000-000000000000" "1 for s in st" "2 steps in the way" "3 Google Drive files" \
+    "Step 2 Open the Street View" "minimumReleaseAge = 604800"; do
+    try_commit notes.md "$text"
+    check "ordinary text works: $text" test "$rc" -eq 0
+done
+
 try_commit notes.md "we work at INITECH"
 check "a private setting is blocked in any case" has "$rc $out" "1 notes.md:1: work_org_display_name"
 try_commit notes.md "push to acrtwo.azurecr.io"

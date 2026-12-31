@@ -59,7 +59,7 @@ The global Git config SHALL define a `secret-scan` hook that runs gitleaks on th
 - **THEN** the commit SHALL be rejected
 
 ### Requirement: Personal details check before every commit
-This repository's hooks, and a `personal-details` hook in the global Git config for every repository with a remote under the owner's GitHub account, SHALL reject a commit whose added lines, file names or message contain an email address, other than placeholder and noreply addresses, a private value from the chezmoi config, or a name listed in the SOPS-encrypted `.private-names.sops`, or that adds a risky file. The private values and names SHALL NOT be in the repository in plaintext.
+This repository's hooks, and a `personal-details` hook in the global Git config for every repository with a remote under the owner's GitHub account, SHALL reject a commit whose added lines, file names or message contain an email address, other than placeholder and noreply addresses, a phone number, other than the reserved 555-0100 to 555-0199 range, a street address, a private value from the chezmoi config, or a name listed in the SOPS-encrypted `.private-names.sops`, or that adds a risky file. The private values and names SHALL NOT be in the repository in plaintext.
 
 #### Scenario: Personal detail staged
 - **WHEN** a staged change adds a personal email address or a private config value
