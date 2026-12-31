@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Block invisible characters, which can hide instructions that an AI agent reads and a reviewer can't see.
+
+Checks the name and staged content of every tracked file. Run by .githooks/pre-commit and CI.
+If a file needs such a character, write it as an escape, e.g. \\u200b.
+
+Usage: tests/lint-hidden-unicode
+"""
+
+import re
+import subprocess
+import sys
+import unicodedata
+
+HIDDEN = re.compile(
+    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f"  # control characters, except tab and line ends
+    "\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0"  # invisible letters and marks
+    "\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff0-\ufffb"  # zero-width, bidirectional, separators
+    "\ufe00-\ufe0e\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]"  # variations, tags
+    # The emoji variation mark is fine right after a symbol.
+    "|(?<![\u2000-\u2bff\u3000-\u33ff\U0001f000-\U0001faff])\ufe0f"
+)
+
+
+def git(*args, stdin=b""):
+    return subprocess.run(["git", *args], check=True, input=stdin, stdout=subprocess.PIPE).stdout
+
+
+def tracked_files():
+    listing = git("ls-files", "-s", "-z", ":/").decode(errors="replace")
+    entries = [entry.split("\t", 1) for entry in listing.split("\0")[:-1]]
+    files = [(path, meta.split()[1]) for meta, path in entries if not meta.startswith("160000")]  # no submodules
+    blobs = git("cat-file", "--batch", stdin="".join(f"{blob}\n" for _, blob in files).encode())
+    start = 0
+    for path, _ in files:
+        header_end = blobs.index(b"\n", start)
+        end = header_end + 1 + int(blobs[start:header_end].split()[2])
+        yield path, blobs[header_end + 1 : end]
+        start = end + 1
+
+
+def hidden(text):
+    for number, line in enumerate(text.split("\n"), 1):
+        for char in sorted(set(HIDDEN.findall(line))):
+            yield number, f"U+{ord(char):04X} {unicodedata.name(char, 'control character')}"
+
+
+def main():
+    found = False
+    for path, data in tracked_files():
+        # A byte-order mark is normal at the start of a file. A file with a NUL byte is binary.
+        text = "" if b"\0" in data else data.decode(errors="replace").removeprefix("\ufeff")
+        problems = [(0, f"{kind} in the file name") for _, kind in hidden(path.replace("\n", " "))]
+        for number, kind in [*problems, *hidden(text)]:
+            found = True
+            print(f"{path!a}:{number}: {kind}", file=sys.stderr)
+    if found:
+        print("hidden characters: delete them, or write them as escapes such as \\u200b.", file=sys.stderr)
+    return int(found)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

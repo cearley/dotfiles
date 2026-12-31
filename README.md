@@ -113,6 +113,8 @@ The pre-commit hook runs `tests/lint-shell` on the staged files under `home/` (t
 
 **Personal details:** in every repo with a remote under your own GitHub account, a commit is also blocked if its changes or message contain an email address, a private value from the chezmoi config, such as the employer name, or a name from the encrypted list in `.private-names.sops`. Edit the list with `just private-names`. It also blocks files that often hold secrets or private data (KeePassXC databases, `.env` files, keys, SQLite databases, sync-conflict copies and cloudflared credentials) and new files over 500 KB, except in `fixtures/` folders and files ending in `.sops`. If a detail or file is fine to publish, commit with `ALLOW_PERSONAL_DETAILS=1`. To turn it off for one repo, run `git config hook.personal-details.enabled false` there. A new repo isn't checked until its GitHub remote is added. The check needs this checkout, `sops` and your age key, and blocks the commit if it can't run.
 
+**Hidden characters:** in this repo, the pre-commit hook and CI reject invisible Unicode characters, such as zero-width and text-direction marks, in any tracked file. They can hide instructions that an AI agent reads and you can't see.
+
 ## Before Forking
 
 This is a personal configuration reflecting specific workflows and preferences. Consider it a **reference implementation** rather than something to use directly.

@@ -38,6 +38,9 @@ jobs:
           fi
           echo "✅ All script position numbers are unique"
 
+      - name: Check for hidden Unicode characters
+        run: tests/lint-hidden-unicode
+
       - name: Check Homebrew trusted-list covers all third-party taps/formulae
         shell: bash
         run: |
