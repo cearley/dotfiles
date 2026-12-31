@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Behaviour tests for tests/lint-personal-details, run through .githooks/pre-commit.
-# Commits only in a scratch repo, with fake `chezmoi` and `sops` commands supplying made-up settings.
+# Behaviour tests for tests/lint-personal-details, run through .githooks and through the hook in
+# the global Git config. Commits only in scratch repos, with fake `chezmoi` and `sops` commands supplying made-up settings.
 #
 # Usage: tests/test-personal-details.sh
 
@@ -25,6 +25,10 @@ has() { grep -qF -- "$2" <<<"$1"; }
 lacks() { ! has "$1" "$2"; }
 
 mkdir -p "$scratch/home" "$scratch/bin" "$scratch/repo/tests"
+# Rendered before the fake chezmoi is on the PATH.
+"$REPO_ROOT/tests/run-template" "$REPO_ROOT/home/dot_gitconfig.tmpl" >"$scratch/gitconfig"
+"$REPO_ROOT/tests/run-template" "$REPO_ROOT/home/dot_gitconfig-personal-details.tmpl" >"$scratch/home/.gitconfig-personal-details"
+owner=$("$REPO_ROOT/tests/run-template" --inline '{{ .gh_username }}')
 cat >"$scratch/bin/chezmoi" <<'JSON'
 #!/bin/sh
 echo '{"fullname":"Pat Doe","gh_username":"patdoe","gh_packages_owner":"patdoe","work_org_display_name":"Initech","azure_acr_registries":"acrone, acrtwo","azure_devops_org":"","tags":["work"]}'
@@ -88,6 +92,35 @@ mv "$repo/.private-names.sops" "$scratch/names"
 try_commit notes.md "no list"
 check "a missing list blocks the commit" has "$rc $out" "can't read .private-names.sops"
 mv "$scratch/names" "$repo/.private-names.sops"
+
+# The global hook: every repo with a remote under the owner's GitHub account, and no others.
+git config --file "$scratch/gitconfig" commit.gpgsign false
+git config --file "$scratch/gitconfig" hook.secret-scan.enabled false
+printf '#!/bin/sh\necho Hooli\n' >"$scratch/bin/sops"
+dotfiles_repo="$repo"
+use_repo() { # <name> <remote url>
+    repo="$scratch/$1"
+    git init -q "$repo"
+    git -C "$repo" remote add origin "$2"
+}
+export GIT_CONFIG_GLOBAL="$scratch/gitconfig"
+for url in "https://github.com/$owner/thing.git" "git@github.com:$owner/thing.git"; do
+    use_repo "own-${url%%[:@]*}" "$url"
+    try_commit notes.md "a hooli-portal"
+    check "global: a listed name is blocked (${url%%[:@]*})" has "$rc $out" "1 notes.md:1: private name"
+    try_commit notes.md "nothing" "Fix it for Hooli"
+    check "global: a commit message is checked (${url%%[:@]*})" has "$rc $out" "1 commit message:1: private name"
+    try_commit notes.md "nothing private"
+    check "global: a clean commit works (${url%%[:@]*})" test "$rc" -eq 0
+done
+git -C "$repo" config hook.personal-details.enabled false
+try_commit notes.md "a hooli-portal"
+check "global: one repo can turn it off" test "$rc" -eq 0
+use_repo work "https://github.com/hooli/portal.git"
+try_commit notes.md "a hooli-portal"
+check "global: a repo under another account isn't checked" test "$rc" -eq 0
+export GIT_CONFIG_GLOBAL=/dev/null
+repo="$dotfiles_repo"
 
 printf '#!/bin/sh\nexit 1\n' >"$scratch/bin/chezmoi"
 try_commit notes.md "nothing private"

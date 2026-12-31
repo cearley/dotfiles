@@ -13,6 +13,11 @@
 [hook "secret-scan"]
 	event = pre-commit
 	command = PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" gitleaks git --pre-commit --staged --redact --verbose --no-banner --log-level warn
+# Repos that are or may become public also get a check for personal details.
+{{- range list (printf "https://github.com/%s/**" .gh_username) (printf "git@github.com:%s/**" .gh_username) }}
+[includeIf "hasconfig:remote.*.url:{{ . }}"]
+	path = ~/.gitconfig-personal-details
+{{- end }}
 [core]
 	autocrlf = input
 {{- if has "dev" .tags }}

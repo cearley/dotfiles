@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Block emails, private chezmoi config values and listed private names in commits.
 
-Prints where each one is, never the value. This repo is public, so the values themselves are
-read from `chezmoi data` and the encrypted .private-names.sops, not listed here.
+Prints where each one is, never the value. The dotfiles repo is public, so the values themselves
+are read from `chezmoi data` and its encrypted .private-names.sops, not listed here.
+Runs from .githooks here, and from ~/.gitconfig-personal-details in the owner's other repos.
 
 Usage: tests/lint-personal-details [<commit message file>]   # default: the staged changes
 """
@@ -12,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 EMAIL = re.compile(r"[\w.+%-]+@(?:[\w-]+\.)+[A-Za-z]{2,}")
 ALLOWED_EMAIL = re.compile(
@@ -36,8 +38,8 @@ def private_values(data):
 
 
 def private_names():
-    root = output("git", "rev-parse", "--show-toplevel").strip()
-    text = output("sops", "decrypt", os.path.join(root, ".private-names.sops"))
+    root = Path(__file__).resolve().parents[1]
+    text = output("sops", "decrypt", str(root / ".private-names.sops"))
     names = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
     if not names:
         raise ValueError
@@ -107,7 +109,7 @@ def main():
             print(f"{path}:{number}: {kind}", file=sys.stderr)
     if found:
         print(
-            "personal details: this repo is public. Remove them, or if the owner agrees they can be "
+            "personal details: this repo is or may become public. Remove them, or if the owner agrees they can be "
             "published, commit with ALLOW_PERSONAL_DETAILS=1.",
             file=sys.stderr,
         )

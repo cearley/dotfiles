@@ -1,0 +1,7 @@
+# Included by ~/.gitconfig in every repo with a remote under the owner's GitHub account.
+# Blocks commits that contain an email address, a private setting or a listed private name.
+# Homebrew's folders are added because apps may commit with a short PATH.
+[hook "personal-details"]
+	event = pre-commit
+	event = commit-msg
+	command = PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" '{{ dir .chezmoi.sourceDir }}/tests/lint-personal-details'
