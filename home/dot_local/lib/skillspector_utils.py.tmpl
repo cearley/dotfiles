@@ -181,6 +181,7 @@ def _rescan_with_baseline(
             "--output",
             str(single_report),
         ]
+        single_report.unlink(missing_ok=True)  # a failed scan must not reuse the previous report
         # Not gated on returncode: skillspector exits non-zero whenever the (possibly
         # baseline-corrected) risk is still elevated -- that's a verdict, not a scan failure, and
         # treating it as one would permanently skip caching every unit whose corrected severity
@@ -266,6 +267,7 @@ def scan_and_summarize(
         and cache_file.read_text().strip() == new_key
     )
 
+    scan_error = ""
     if not cached:
         cmd = [  # noqa: S607 -- PATH-resolved by design
             "skillspector",
@@ -280,14 +282,16 @@ def scan_and_summarize(
             "--output",
             str(report_path),
         ]
-        subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+        report_path.unlink(missing_ok=True)  # a failed scan must not show the previous report
+        result = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+        scan_error = "\n".join((result.stdout + result.stderr).strip().splitlines()[-5:])
         if report_path.is_file():
             cache_file.write_text(new_key)
 
     lock = print_lock or threading.Lock()
     if not report_path.is_file():
         with lock:
-            print_message("info", f"{label}: no report produced.")
+            print_message("warning", f"{label}: the scan failed and wrote no report: {scan_error}")
         return
 
     report: dict[str, Any] = json.loads(report_path.read_text())

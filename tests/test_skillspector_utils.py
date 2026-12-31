@@ -8,10 +8,9 @@ skillspector_utils is pre-registered in sys.modules before the two scripts are l
 their own `sys.path.insert(~/.local/lib)` + `from skillspector_utils import ...` resolves to
 this freshly-rendered copy regardless of what (if anything) is actually deployed there.
 
-Only pure, offline-safe functions are covered here: no skillspector/git/claude subprocess is
-ever actually invoked. _resolve_spec's clone path and scan_and_summarize/run_bounded_parallel
-(both of which do invoke skillspector) are exercised live by running the real tools instead,
-not by this file.
+Only offline-safe behavior is covered here: the real skillspector/git/claude are never invoked.
+_resolve_spec's clone path, run_bounded_parallel and a successful scan_and_summarize are
+exercised live by running the real tools instead, not by this file.
 """
 
 from __future__ import annotations
@@ -224,6 +223,21 @@ class TestSkillLineBaselineRecheckSeverityGate:
         monkeypatch.setattr(lib, "_rescan_with_baseline", lambda *a, **k: calls.append(a) or None)
         lib._skill_line(self._skill(severity), tmp_path, tmp_path / "report.json", lib.Baseline(baseline_dir))
         assert len(calls) == 0
+
+
+class TestFailedScan:
+    def test_previous_report_is_not_shown_or_cached(self, lib, tmp_path, capsys):
+        # The stub skillspector prints a line and writes no report, like a failed scan.
+        scan_path = tmp_path / "scanned"
+        scan_path.mkdir()
+        report = tmp_path / "report.json"
+        report.write_text('{"risk_severity": "LOW", "risk_recommendation": "SAFE", "skills": []}')
+        lib.scan_and_summarize(label="demo", scan_path=scan_path, report_path=report)
+        err = capsys.readouterr().err
+        assert "the scan failed" in err
+        assert "skillspector-stub" in err
+        assert "SAFE" not in err
+        assert not report.with_name("report.json.cachekey").exists()
 
 
 class TestLoadExcludedSuffixes:

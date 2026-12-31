@@ -120,6 +120,31 @@ _skillspector_cache_key() {
     } | shasum -a 256 | awk '{print $1}'
 }
 
+# Run one recursive scan, with a spinner on a terminal. Leaves either a new report or, if the
+# scan failed, no report and its output in scan_log.
+# Usage: _skillspector_run_scan <label> <scan_path> <report_path> <max_skills> <scan_log>
+_skillspector_run_scan() {
+    local label="$1" scan_path="$2" report="$3" max_skills="$4" scan_log="$5"
+    # Without this, a scan that fails would show the previous run's report as its own.
+    rm -f "$report" "$report.cachekey"
+    skillspector scan "$scan_path" --recursive --no-llm --max-skills "$max_skills" \
+        --format json --output "$report" >"$scan_log" 2>&1 &
+    local pid=$! spin='-\|/' i=0
+    if [ -t 1 ]; then
+        while kill -0 "$pid" 2>/dev/null; do
+            printf '\r%s Scanning %s... (%ds)' "${spin:i%4:1}" "$label" "$((i / 10))"
+            i=$((i + 1))
+            sleep 0.1
+        done
+        printf '\r\033[K'
+    fi
+    wait "$pid" || true
+
+    if [ -f "$report" ]; then
+        rm -f "$scan_log"
+    fi
+}
+
 # Scan a skill tree with `skillspector --no-llm --recursive`, write the full JSON report to
 # disk, and print a condensed, colorized summary instead of the raw terminal report.
 # Colored by recommendation (SAFE=green, CAUTION=yellow, DO_NOT_INSTALL=red), not severity --
@@ -135,7 +160,8 @@ _skillspector_cache_key() {
 # last successful scan, the skillspector subprocess is skipped entirely and the existing
 # report is reused (summary line tagged "(cached, unchanged)"). The cache key is only written
 # after a scan that actually produced a report, so an interrupted/failed scan always retries
-# next time. Set SKILLSPECTOR_FORCE_RESCAN=1 to bypass the cache check unconditionally.
+# next time; it leaves no report, and its output is kept in "<report>.log" (".json" dropped).
+# Set SKILLSPECTOR_FORCE_RESCAN=1 to bypass the cache check unconditionally.
 # Set SKILLSPECTOR_FLAGGED_LIST to a file to have each flagged skill appended to it as
 # "<recommendation><tab><name>", with baselines applied.
 # Usage: skillspector_scan_and_summarize <label> <scan_path> <report_path> [baseline_dir] \
@@ -145,30 +171,19 @@ skillspector_scan_and_summarize() {
     local baseline_prefix="${5:-}" max_skills="${6:-32}"
     local NC='\033[0m'
 
-    local cache_file="${report}.cachekey" new_key cached=false
+    local cache_file="${report}.cachekey" scan_log="${report%.json}.log" new_key cached=false
     new_key="$(_skillspector_cache_key "$scan_path")"
     if [ -z "${SKILLSPECTOR_FORCE_RESCAN:-}" ] && [ -f "$report" ] && [ -f "$cache_file" ] &&
         [ "$(cat "$cache_file")" = "$new_key" ]; then
         cached=true
     else
-        skillspector scan "$scan_path" --recursive --no-llm --max-skills "$max_skills" \
-            --format json --output "$report" >/dev/null 2>&1 &
-        local pid=$! spin='-\|/' i=0
-        if [ -t 1 ]; then
-            while kill -0 "$pid" 2>/dev/null; do
-                printf '\r%s Scanning %s... (%ds)' "${spin:i%4:1}" "$label" "$((i / 10))"
-                i=$((i + 1))
-                sleep 0.1
-            done
-            printf '\r\033[K'
-        fi
-        wait "$pid" || true
-
+        _skillspector_run_scan "$label" "$scan_path" "$report" "$max_skills" "$scan_log"
         [ -f "$report" ] && printf '%s' "$new_key" >"$cache_file"
     fi
 
     [ -f "$report" ] || {
-        print_message "info" "$label: no report produced."
+        print_message "warning" "$label: the scan failed and wrote no report. End of its log ($scan_log):"
+        tail -n 5 "$scan_log" >&2
         return
     }
 
@@ -184,8 +199,12 @@ skillspector_scan_and_summarize() {
         print_message "info" "$summary_line"
     fi
 
+    # Records without a "skill" are skills the scanner failed on, or a count of those it skipped.
+    jq -r '.skills[] | select(.skill == null) |
+        "  - not scanned: \(.name // "\(.omitted_count) skill(s)") (\(.error // .reason))"' "$report"
+
     # One-line pipeline below: shfmt 3.14 and 3.15 indent a multi-line one differently.
-    local flagged_skills='.skills[] | select((.issues | length) > 0 or .risk_assessment.recommendation != "SAFE") |
+    local flagged_skills='.skills[] | select(.skill) | select((.issues | length) > 0 or .risk_assessment.recommendation != "SAFE") |
         "\(.skill.name)\t\(.risk_assessment.severity)\t\(.risk_assessment.recommendation)\t\(.risk_assessment.score)\t\(.issues | length)\t" + ([.issues[].id] | join(", ") | if . == "" then "none" else . end)'
     jq -r "$flagged_skills" "$report" | while IFS=$'\t' read -r name sev rec score count ids; do
         local baseline="${baseline_dir:+$baseline_dir/${baseline_prefix:+${baseline_prefix}-}${name}.yaml}"

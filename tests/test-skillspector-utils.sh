@@ -95,6 +95,10 @@ if [ "\${1:-}" = "scan" ]; then
             *) shift ;;
         esac
     done
+    if [ -n "\${FAKE_SCAN_FAILS:-}" ]; then
+        echo "Error: could not write output"
+        exit 2
+    fi
     if [ -n "\$baseline" ]; then
         basename "\$scan_target" >>"$recheck_log"
         printf '%s' '{"risk_assessment":{"severity":"MEDIUM","recommendation":"CAUTION","score":10},"issues":[{"id":"X1"}]}' >"\$output"
@@ -104,7 +108,9 @@ if [ "\${1:-}" = "scan" ]; then
   {"skill":{"name":"high-skill"},"risk_assessment":{"severity":"HIGH","recommendation":"DO_NOT_INSTALL","score":60},"issues":[{"id":"H1"}]},
   {"skill":{"name":"med-skill"},"risk_assessment":{"severity":"MEDIUM","recommendation":"CAUTION","score":30},"issues":[{"id":"M1"}]},
   {"skill":{"name":"safe-skill"},"risk_assessment":{"severity":"LOW","recommendation":"SAFE","score":5},"issues":[{"id":"S1"}]},
-  {"skill":{"name":"partial-skill"},"risk_assessment":{"severity":"LOW","recommendation":"CAUTION","score":0},"issues":[]}
+  {"skill":{"name":"partial-skill"},"risk_assessment":{"severity":"LOW","recommendation":"CAUTION","score":0},"issues":[]},
+  {"name":"broken-skill","error":"could not parse"},
+  {"omitted":true,"omitted_count":25,"reason":"symlink_not_followed"}
 ]}' >"\$output"
     fi
     exit 0
@@ -136,6 +142,13 @@ safe_line="$(grep 'safe-skill:' "$gate_output")"
 check "A4: a DO_NOT_INSTALL skill's line points at skillspector-triage" "$ok"
 [[ "$safe_line" == *"skillspector-triage"* ]] && ok=0 || ok=1
 check "A4: a SAFE skill's line does not" "$ok"
+
+# The report also has records that are not scanned skills. They have no findings list, which
+# used to end the apply with a jq error.
+grep -q 'not scanned: broken-skill (could not parse)' "$gate_output" && ok=1 || ok=0
+check "a skill the scanner failed on is listed as not scanned" "$ok"
+grep -q 'not scanned: 25 skill(s) (symlink_not_followed)' "$gate_output" && ok=1 || ok=0
+check "skipped skills are listed as not scanned" "$ok"
 
 rechecked="$(sort -u "$recheck_log" | tr '\n' ',')"
 [[ "$rechecked" == *"crit-skill"* ]] && ok=1 || ok=0
@@ -172,6 +185,16 @@ check "summary: names the flagged skills by recommendation" "$ok"
 [[ "$ok" == 1 ]] || diff <(echo "$expected") <(echo "$summary") || true
 [[ -z "$(run_script report-script-failures)" ]] && ok=1 || ok=0
 check "summary: is shown once" "$ok"
+
+# A failed scan must not show, or cache, the previous run's report. Its log says why it failed.
+failed_output="$(FAKE_SCAN_FAILS=1 SKILLSPECTOR_FORCE_RESCAN=1 run_script scan-claude-skills)" && ok=1 || ok=0
+check "failed scan: does not stop the apply" "$ok"
+[[ "$failed_output" == *"Error: could not write output"* && "$failed_output" != *"high-skill:"* ]] && ok=1 || ok=0
+check "failed scan: shows the scanner's error instead of the old report" "$ok"
+[[ "$(run_script report-script-failures)" == *"Claude Code skills were not scanned"* ]] && ok=1 || ok=0
+check "failed scan: is in the end-of-apply warnings" "$ok"
+[[ "$(run_script scan-claude-skills)" == *"high-skill:"* ]] && ok=1 || ok=0
+check "failed scan: the next run scans again" "$ok"
 
 echo ""
 echo "Results: $pass passed, $fail failed"

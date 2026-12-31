@@ -59,14 +59,20 @@ flagged_dir="$(mktemp -d)"
 trap 'rm -rf "$flagged_dir"' EXIT
 touch "$flagged_dir/skills" "$flagged_dir/plugins"
 
+scan_skills() { # <label> <skills dir> <report name>
+    skillspector_scan_and_summarize "$1" "$2" "$report_dir/$3.json" "$baseline_dir"
+    [ -f "$report_dir/$3.json" ] ||
+        record_script_warning "skill-scan-$3" "$1 were not scanned, because the scan failed. See ${report_dir/#$HOME/\~}/$3.log"
+}
+
 export SKILLSPECTOR_FLAGGED_LIST="$flagged_dir/skills"
-skillspector_scan_and_summarize "Claude Code skills" "$HOME/.claude/skills" "$report_dir/claude-skills.json" "$baseline_dir"
+scan_skills "Claude Code skills" "$HOME/.claude/skills" "claude-skills"
 
 export SKILLSPECTOR_FLAGGED_LIST="$flagged_dir/plugins"
 for skills_dir in "$HOME/.local/share/claude-plugins/plugins"/*/skills; do
     [ -d "$skills_dir" ] || continue
     plugin_name="$(basename "$(dirname "$skills_dir")")"
-    skillspector_scan_and_summarize "Plugin: $plugin_name" "$skills_dir" "$report_dir/plugin-$plugin_name.json" "$baseline_dir"
+    scan_skills "Skills in the $plugin_name plugin" "$skills_dir" "plugin-$plugin_name"
 done
 
 # Prints "<recommendation>: a, b, c (plugin)", indented and wrapped, or nothing if there are none.
