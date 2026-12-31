@@ -7,6 +7,9 @@
 //{{ .azure_npm_registry }}/:_authToken={{ keepassxcAttribute (printf "Azure DevOps (%s)" .work_org_display_name) "Access Token" }}
 {{- end }}
 registry=https://registry.npmjs.org/
+# Wait 7 days before installing a new release: most hijacked packages are caught within days.
+# To skip the wait once: npm install --min-release-age=0 <package>
+min-release-age=7
 {{- if and .has_keepassxc_db (ne .gh_packages_owner "") (ne .gh_npm_registry "") }}
 
 # To add additional GitHub orgs (e.g., @{{ .gh_username }}), add lines like:

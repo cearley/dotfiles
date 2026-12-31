@@ -12,16 +12,17 @@ if ! require_tools bun; then
 fi
 
 print_message "info" "Installing global packages using bun..."
+# On a new Mac this runs before ~/.bunfig.toml exists, so its 7-day wait is read from the source.
+bun_config="{{ .chezmoi.sourceDir }}/dot_bunfig.toml"
 # Update outdated dependencies first (bun exits 1 with "No package.json, so
 # nothing to update" when there are no global packages yet, e.g. a fresh
 # machine — not a real failure)
-bun update -g || true
+bun update -g --config="$bun_config" || true
 {{- $groups := includeTemplate "package-layer-items" (merge (dict "key" "bun") .) | fromJson }}
 {{- range $groups }}
 # Install {{ .category }} bun packages
-{{ range .items -}}
-bun add -g {{ . }}
-{{ end -}}
+{{- range .items }}
+bun add -g --config="$bun_config" {{ . }}
 {{- end }}
-
+{{- end }}
 {{ end -}}

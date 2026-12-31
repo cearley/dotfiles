@@ -191,7 +191,7 @@ packages:
       - 'specstoryai/tap/specstory'    # Claude Code wrapper that saves conversation history to markdown
       - 'supabase/tap/supabase'        # Supabase CLI
       bun:
-      - '--ignore-scripts --min-release-age=0 --no-fund --no-audit @earendil-works/pi-coding-agent'
+      - '--ignore-scripts --no-fund --no-audit @earendil-works/pi-coding-agent'
       - '@fission-ai/openspec@latest'  # AI-native system for spec-driven development
       - '@oh-my-pi/pi-coding-agent'    # omp: oh-my-pi AI coding agent
       - 'ralph-tui'                    # AI agent loop orchestrator TUI

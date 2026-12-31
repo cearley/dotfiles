@@ -1,0 +1,4 @@
+[install]
+# Wait 7 days before installing a new release: most hijacked packages are caught within days.
+# To skip the wait once: bun add --minimum-release-age=0 <package>
+minimumReleaseAge = 604800

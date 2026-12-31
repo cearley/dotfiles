@@ -2,7 +2,8 @@
 # Behaviour tests for these setup scripts, and for the bootstrap hook in hooks/pre:
 # install-packages and brew-bundle-install (Homebrew on Intel Macs), install-bicep-cli,
 # setup-age-key and setup-github-auth (which tags need what), setup-ssh-github (commit signing
-# check only), login-atuin, update-hosts, install-sdks and setup-remote-login.
+# check only), login-atuin, update-hosts, install-sdks, setup-remote-login, and the waiting period
+# for new releases (install-bun-packages, install-tools, ~/.npmrc and ~/.bunfig.toml).
 #
 # Rendered scripts run with a scratch HOME and stub sudo/atuin/az commands.
 # Template data that names real paths is overridden, so nothing outside the scratch dir changes.
@@ -347,6 +348,29 @@ check "omlx: with Xcode, it is installed" test "$installed" = "brew jundot/omlx/
 check "omlx: with Xcode, there is no tip" lacks "$out" "full Xcode app"
 TEST_XCODE="" run_brew_script install-omlx x86_64 homebrew-packages
 check "omlx: on an Intel Mac, there is no Xcode tip" lacks "$out" "full Xcode app"
+
+# --- waiting period for new releases ----------------------------------------------------------
+wait_data="(dict \"chezmoi\" (dict \"os\" \"darwin\" \"sourceDir\" \"$REPO_ROOT/home\") "'"tag_choices" (list "unused") "packages" (dict "darwin" (dict "core" (dict "bun" (list "--ignore-scripts pkg") "uv" (list "tool")))))'
+mkdir -p "$scratch/wait"
+# shellcheck disable=SC2016 # the stub expands it
+printf '#!/bin/sh\necho "$(basename "$0") $* [$UV_EXCLUDE_NEWER]"\n' >"$scratch/wait/bun"
+cp "$scratch/wait/bun" "$scratch/wait/uv"
+chmod +x "$scratch/wait/bun" "$scratch/wait/uv"
+run_wait_script() { # <script>
+    render "$wait_data" ".chezmoiscripts/*-$1.sh.tmpl" >"$scratch/wait/script"
+    out=$(env -u UV_EXCLUDE_NEWER HOME="$scratch/home" PATH="$scratch/wait:$PATH" /bin/bash "$scratch/wait/script" 2>&1) || true
+}
+run_wait_script install-bun-packages
+check "bun: updates use the waiting period" has "$out" "bun update -g --config=$REPO_ROOT/home/dot_bunfig.toml"
+check "bun: installs use the waiting period" has "$out" "bun add -g --config=$REPO_ROOT/home/dot_bunfig.toml --ignore-scripts pkg"
+check "bun: the waiting period is 7 days" grep -qx "minimumReleaseAge = $((7 * 24 * 60 * 60))" "$REPO_ROOT/home/dot_bunfig.toml"
+run_wait_script install-tools
+check "uv: updates use the waiting period" has "$out" "uv tool update --all [7 days]"
+check "uv: installs use the waiting period" has "$out" "uv tool install tool [7 days]"
+for keepassxc in true false; do
+    out=$(render "(dict \"has_keepassxc_db\" $keepassxc)" private_dot_npmrc.tmpl)
+    check "npm: the waiting period is set (secrets: $keepassxc)" grep -qx "min-release-age=7" <<<"$out"
+done
 
 render_config() { # <database path>
     sed "s|keepassxc_db = .*|keepassxc_db = \"$1\"|" "$REPO_ROOT/tests/fixtures/ci-chezmoi.toml" >"$scratch/config.toml"

@@ -1058,6 +1058,23 @@ When a package-manager configuration (e.g. `pip.conf`'s `extra-index-url`) adds 
 - **AND** a public package exists with the same name as a private package
 - **THEN** the package manager SHALL NOT silently resolve the public package when the private one is requested
 
+### Requirement: Waiting Period for New Releases
+npm, bun and the packages installed by `install-tools` SHALL ignore releases less than 7 days old, because most hijacked packages are found within days.
+
+#### Scenario: npm and bun
+- **WHEN** npm or bun picks a version on a managed machine
+- **THEN** `~/.npmrc` (`min-release-age`) and `~/.bunfig.toml` (`minimumReleaseAge`) SHALL make it skip releases less than 7 days old
+- **AND** installs from an existing lock file SHALL NOT change
+
+#### Scenario: New machine
+- **WHEN** `install-bun-packages` runs before `~/.bunfig.toml` has been written
+- **THEN** it SHALL use the same setting from the chezmoi source
+
+#### Scenario: uv
+- **WHEN** `install-tools` installs or upgrades uv tools
+- **THEN** it SHALL set `UV_EXCLUDE_NEWER` for that script only
+- **AND** no global uv setting SHALL be written, because it makes `uv sync --locked` fail and rewrites projects' lock files
+
 ### Requirement: End-of-Apply Script Failure Summary
 `record_script_failure <name>` SHALL write, in addition to the `<name>.last-failure` retry stamp, a `<name>.pending` file containing the same UTC timestamp in `~/.local/state/chezmoi-scripts/`. A plain `run_after_` script, `report-script-failures`, SHALL run on every `chezmoi apply`, list each pending failure with its timestamp via `print_message "warning"`, and delete the `.pending` files it reported. It SHALL NOT modify `.last-failure` stamps, since those drive the retry trigger.
 
