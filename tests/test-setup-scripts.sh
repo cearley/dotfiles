@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Behaviour tests for setup scripts 39 (bicep), 46 (commit signing check only), 83 (atuin) and
+# Behaviour tests for setup scripts 39 (bicep), 43 and 45 (which tags need what), 46 (commit signing check only), 83 (atuin) and
 # 90 (hosts), and for the bootstrap hook in hooks/pre.
 #
 # Rendered scripts run with a scratch HOME and stub sudo/atuin/az commands.
@@ -257,6 +257,16 @@ check "new Mac: a failed Docker login continues" has "$out" continued
 check "new Mac: a failed Docker login is retried" test -e "$stamps/github-auth-45.last-failure"
 run_ghcr 0
 check "new Mac: a working Docker login records no failure" test "$rc" -eq 0 -a ! -e "$stamps"
+
+# --- a Mac without the dev tag: scripts 43 and 45 must not need tools that only dev installs ---
+personal="${data/(list \"dev\")/(list \"personal\")}"
+check "no dev tag: script 43 is empty, so chezmoi skips it" test -z "$(render "$personal" ".chezmoiscripts/*-43-setup-age-key.sh.tmpl")"
+check "dev tag: script 43 installs the key" has "$(render "$data" ".chezmoiscripts/*-43-setup-age-key.sh.tmpl")" "AGE_KEY_EOF"
+auth=$(render "$personal" ".chezmoiscripts/*-45-setup-github-auth.sh.tmpl")
+check "no dev tag: script 45 doesn't need Docker" lacks "$auth" docker
+check "no dev tag: script 45 still sets up the GitHub CLI" has "$auth" "gh auth setup-git"
+check "dev tag: script 45 needs Docker" has "$(render "$data" ".chezmoiscripts/*-45-setup-github-auth.sh.tmpl")" "require_tools git gh docker"
+check "gh is a core package" test "$(yq '.packages.darwin.core.brews | contains(["gh"])' "$REPO_ROOT/home/.chezmoidata/packages.yaml")" = true
 
 PATH="$new_mac/bin:$PATH" render "$data" ".chezmoiscripts/*-86-setup-remote-login.sh.tmpl" >"$scratch/ssh-script"
 SUDO_RC=1 on_new_mac bash "$scratch/ssh-script"

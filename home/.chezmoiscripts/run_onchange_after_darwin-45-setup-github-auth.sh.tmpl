@@ -9,7 +9,8 @@ set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
 
-if ! require_tools git docker gh; then
+{{ $docker := has "dev" .tags -}}
+if ! require_tools git gh{{ if $docker }} docker{{ end }}; then
     exit 1
 fi
 
@@ -39,6 +40,7 @@ setup_git_credentials() {
     print_message "success" "Git credential helper configured and token stored in Keychain"
 }
 
+{{ if $docker -}}
 setup_ghcr_login() {
     print_message "info" "Logging into GitHub Container Registry (GHCR)"
 
@@ -51,6 +53,8 @@ setup_ghcr_login() {
         record_script_failure "github-auth-45"
     fi
 }
+
+{{ end -}}
 
 setup_gh_cli() {
     print_message "info" "Configuring GitHub CLI authentication"
@@ -153,8 +157,11 @@ main() {
     # Set up git credentials
     setup_git_credentials
 
+    {{- if $docker }}
+
     # Set up GHCR login
     setup_ghcr_login
+    {{- end }}
 
     # Set up GitHub CLI
     setup_gh_cli
