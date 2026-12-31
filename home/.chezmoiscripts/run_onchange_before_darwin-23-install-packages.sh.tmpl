@@ -3,6 +3,7 @@
 
 # run_onchange trigger - packages.yaml changes or every 7 days:  {{ includeTemplate "time-bucket" (dict "days" 7) }}
 # retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "homebrew-packages") .) }}
+# rerun trigger - selected Xcode or Command Line Tools: {{ output "sh" "-c" "xcode-select -p 2>/dev/null || true" | trim }}
 
 set -euo pipefail
 
@@ -152,6 +153,23 @@ CHECK_EOF
 
 skip_formulae_on_intel "$combined_brewfile" "homebrew-packages"
 
+# omlx is built with its custom kernel, which needs the full Xcode app and not just the Command
+# Line Tools. Without it, every `brew bundle` below ignores omlx, and a tip at the end says so.
+omlx_skipped=false
+skip_omlx_without_xcode() {
+    local omlx="jundot/omlx/omlx"
+    [ "$(get_macos_arch)" = "arm64" ] || return 0
+    grep -q "^brew \"$omlx\"" "$combined_brewfile" || return 0
+    [[ "$(xcode-select -p 2>/dev/null)" != *"Xcode.app"* ]] || return 0
+    omlx_skipped=true
+    export HOMEBREW_BUNDLE_BREW_SKIP="$omlx"
+}
+print_omlx_tip() {
+    [ "$omlx_skipped" = true ] || return 0
+    print_message "tip" "omlx needs the full Xcode app, so it was skipped. To get it: install Xcode from the App Store, run 'sudo xcode-select --switch /Applications/Xcode.app', then run 'chezmoi apply' again."
+}
+skip_omlx_without_xcode
+
 # Taps and formulae install unconditionally — only what's missing, no confirmation needed.
 brew_exit=0
 brew bundle install --no-upgrade -v --file=/dev/stdin <<'BUNDLE_EOF' || brew_exit=$?
@@ -251,6 +269,8 @@ elif ! brew bundle check --verbose --file="$combined_brewfile"; then
         fi
     fi
 fi
+
+print_omlx_tip
 
 # Record the failure and exit 0 so the rest of `chezmoi apply` (file updates,
 # after scripts) still runs; the failure stamp re-triggers this script next time.

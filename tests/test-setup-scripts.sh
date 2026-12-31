@@ -333,6 +333,21 @@ while read -r script name stamp_name; do
     check "Apple silicon: $script lists nothing" test -z "$warning"
 done <<<$'install-packages some homebrew-packages\nbrew-bundle-install own machine-brewfile'
 
+# omlx's custom kernel needs the full Xcode app.
+# shellcheck disable=SC2016 # the stub expands it
+printf '#!/bin/sh\necho "$TEST_XCODE"\n' >"$intel/bin/xcode-select"
+chmod +x "$intel/bin/xcode-select"
+render "${intel_data/some\/tap\/other/jundot/omlx/omlx}" ".chezmoiscripts/*-install-packages.sh.tmpl" >"$intel/install-omlx"
+TEST_XCODE=/Library/Developer/CommandLineTools run_brew_script install-omlx arm64 homebrew-packages
+check "omlx: without Xcode, only omlx is skipped" test "$rc $installed" = "0 brew some-formula,cask some-cask,"
+check "omlx: without Xcode, a tip says how to get it" has "$out" "omlx needs the full Xcode app"
+check "omlx: without Xcode, nothing counts as missing or failed" test -z "$(grep 'still missing' <<<"$out")" -a ! -e "$intel/.local/state/chezmoi-scripts/homebrew-packages.pending"
+TEST_XCODE=/Applications/Xcode.app/Contents/Developer run_brew_script install-omlx arm64 homebrew-packages
+check "omlx: with Xcode, it is installed" test "$installed" = "brew jundot/omlx/omlx,brew some-formula,cask some-cask,"
+check "omlx: with Xcode, there is no tip" lacks "$out" "full Xcode app"
+TEST_XCODE="" run_brew_script install-omlx x86_64 homebrew-packages
+check "omlx: on an Intel Mac, there is no Xcode tip" lacks "$out" "full Xcode app"
+
 render_config() { # <database path>
     sed "s|keepassxc_db = .*|keepassxc_db = \"$1\"|" "$REPO_ROOT/tests/fixtures/ci-chezmoi.toml" >"$scratch/config.toml"
     rc=0

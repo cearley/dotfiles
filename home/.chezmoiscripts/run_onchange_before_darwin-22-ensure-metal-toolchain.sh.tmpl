@@ -12,6 +12,7 @@
 #!/bin/bash
 
 # run_onchange trigger - packages.yaml changes or every 7 days:  {{ includeTemplate "time-bucket" (dict "days" 7) }}
+# rerun trigger - selected Xcode or Command Line Tools: {{ output "sh" "-c" "xcode-select -p 2>/dev/null || true" | trim }}
 # Gated on a Metal-dependent formula ({{ $metalFormulae | toJson }}) being present
 # in the brews resolved for this machine's active tag set — see
 # openspec/changes/manage-omlx-metal-toolchain/design.md for why this is a

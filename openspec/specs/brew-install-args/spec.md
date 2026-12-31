@@ -74,3 +74,12 @@ The `ai` category's `brew_args` SHALL declare `with-custom-kernel` for `jundot/o
 - **AND** `packages.darwin.ai.brew_args` contains `jundot/omlx/omlx: ["with-custom-kernel"]`
 - **THEN** the generated Brewfile SHALL render `brew "jundot/omlx/omlx", trusted: true, args: ["with-custom-kernel"]`
 - **AND** `brew bundle install` SHALL invoke the equivalent of `brew install jundot/omlx/omlx --with-custom-kernel`
+
+#### Scenario: Full Xcode app not selected
+- **WHEN** `jundot/omlx/omlx` is declared for an Apple silicon Mac whose `xcode-select -p` is outside an `Xcode.app`
+- **THEN** `install-packages` SHALL NOT install or upgrade it, count it as missing, or record a failure for it
+- **AND** SHALL print a tip that says how to install and select Xcode to get it
+
+#### Scenario: Xcode selected later
+- **WHEN** the output of `xcode-select -p` has changed since the last apply
+- **THEN** `ensure-metal-toolchain` and `install-packages` SHALL run again on the next apply
