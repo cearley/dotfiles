@@ -19,11 +19,11 @@ default:
 
 # Lint shell files (all, or pass specific files)
 lint-sh *files:
-    tests/lint-shell {{ if files == "" { "--all" } else { files } }}
+    checks/lint-shell {{ if files == "" { "--all" } else { files } }}
 
 # Lint Python files (all, or pass specific files) -- ruff, pyright, pylint, complexipy via uvx
 lint-py *files:
-    tests/lint-python {{ if files == "" { "--all" } else { files } }}
+    checks/lint-python {{ if files == "" { "--all" } else { files } }}
 
 # Apply ruff's safe fixes and formatting to plain home/**/*.py (never *.py.tmpl -- same reason
 # `fmt` never runs shfmt on a .sh.tmpl: it would corrupt the Go template syntax). A *.py.tmpl
@@ -86,7 +86,7 @@ lint-ts-all:
 lint:
     @rc=0; just lint-sh || rc=1; just lint-py || rc=1; just lint-ts-all || rc=1; exit $rc
 
-# Rewrite plain home/**/*.sh with shfmt (never *.tmpl); same version as tests/lint-shell (shfmt-py 4.3.0 ships shfmt 3.15.0)
+# Rewrite plain home/**/*.sh with shfmt (never *.tmpl); same version as checks/lint-shell (shfmt-py 4.3.0 ships shfmt 3.15.0)
 fmt:
     find home -name '*.sh' -not -path 'home/.chezmoitemplates/*' -print0 | xargs -0 uvx --from shfmt-py==4.3.0 shfmt -w
 

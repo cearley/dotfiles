@@ -6,8 +6,8 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-tests/lint-personal-details
-tests/lint-hidden-unicode
+checks/lint-personal-details
+checks/lint-hidden-unicode
 ts_plugins=(
 	home/dot_local/share/claude-plugins/plugins/chezmoi-tooling-guard
 )
@@ -16,8 +16,8 @@ while IFS= read -r f; do files+=("$f"); done < <(git diff --cached --name-only -
 [[ ${#files[@]} -eq 0 ]] && exit 0
 
 rc=0
-tests/lint-shell "${files[@]}" || rc=1
-tests/lint-python "${files[@]}" || rc=1
+checks/lint-shell "${files[@]}" || rc=1
+checks/lint-python "${files[@]}" || rc=1
 for ts_plugin in "${ts_plugins[@]}"; do
 	if printf '%s\n' "${files[@]}" | grep -q "^$ts_plugin/"; then
 		just lint-ts "$ts_plugin" || rc=1

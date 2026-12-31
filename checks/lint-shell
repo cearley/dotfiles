@@ -3,9 +3,9 @@
 # chezmoi shell templates. Never rewrites anything.
 #
 # Usage:
-#   tests/lint-shell --all        every shell file under home/ except those
-#                                 listed in tests/lint-shell-exclude.txt
-#   tests/lint-shell <file>...    the given files (excluded ones included);
+#   checks/lint-shell --all        every shell file under home/ except those
+#                                 listed in checks/lint-shell-exclude.txt
+#   checks/lint-shell <file>...    the given files (excluded ones included);
 #                                 non-shell paths are skipped
 #
 # Shell files: *.sh, *.sh.tmpl, and other *.tmpl whose source has a sh/bash
@@ -16,7 +16,7 @@
 # Layers: [syntax] sh -n / bash -n, [lint] shellcheck (.shellcheckrc),
 # [format] shfmt -d (.editorconfig), [complexity] shellmetrics (CCN > 10).
 # A syntax failure skips the other three. shellcheck and shfmt run via
-# pinned-version `uvx`, as in tests/lint-python; keep shfmt in step with `fmt` in the
+# pinned-version `uvx`, as in checks/lint-python; keep shfmt in step with `fmt` in the
 # justfile.
 # Run from the repo root. Exit 0 only when no checked file failed.
 
@@ -79,7 +79,7 @@ lint_file() { # <source path>; returns 1 on failure
         rc=1
         label format <<<"$out"
     }
-    out="$("$ROOT/tests/bin/shellmetrics" --csv "$file" 2>&1 | awk -F',' 'NR>1 {
+    out="$("$ROOT/checks/shellmetrics" --csv "$file" 2>&1 | awk -F',' 'NR>1 {
         name=$2; ccn=$5+0; gsub(/"/,"",name)
         if (ccn>10) printf "%s: CCN %d exceeds 10\n", name, ccn
     }')"
@@ -96,7 +96,7 @@ cd "$ROOT" || exit 1
 files=()
 if [[ "${1:-}" == --all ]]; then
     while IFS= read -r f; do
-        grep -Fxq -- "$f" tests/lint-shell-exclude.txt && continue
+        grep -Fxq -- "$f" checks/lint-shell-exclude.txt && continue
         files+=("$f")
     done < <(find home \( -name '*.sh' -o -name '*.tmpl' \) -type f | LC_ALL=C sort)
 elif [[ $# -eq 0 || "$1" == -* ]]; then

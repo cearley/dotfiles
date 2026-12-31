@@ -42,6 +42,6 @@ rules:
     - Validate templates with tests/run-template (mock secrets; not chezmoi execute-template or chezmoi diff, which prompt for KeePassXC)
   tasks:
     - Break tasks into chunks that can be independently tested
-    - Include template testing steps (tests/run-template to render, tests/lint-shell for shell scripts and templates)
+    - Include template testing steps (tests/run-template to render, checks/lint-shell for shell scripts and templates)
     - Order tasks respecting script execution order (00-99 ranges)
     - Specify which files in home/.chezmoidata/ or home/.chezmoitemplates/ are affected

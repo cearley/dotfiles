@@ -3,8 +3,8 @@
 # scripts and chezmoi Python templates. Never rewrites anything.
 #
 # Usage:
-#   tests/lint-python --all        every *.py / *.py.tmpl file under home/
-#   tests/lint-python <file>...    the given files; non-Python paths are skipped
+#   checks/lint-python --all        every *.py / *.py.tmpl file under home/
+#   checks/lint-python <file>...    the given files; non-Python paths are skipped
 #
 # Templates (*.py.tmpl) are rendered through tests/run-template (mock secrets) and every
 # layer checks the exact rendered bytes, so line numbers refer to the rendered output, not
@@ -17,7 +17,7 @@
 # read from this repo's pyproject.toml -- passed explicitly since the rendered file for a
 # *.py.tmpl lives in a scratch tmpdir outside the repo tree and won't auto-discover it.
 #
-# Unlike tests/lint-shell, there's no exclude list: this gate currently covers only the
+# Unlike checks/lint-shell, there's no exclude list: this gate currently covers only the
 # brand-new skillspector Python tooling, with no pre-existing debt to grandfather in.
 # Run from the repo root. Exit 0 only when no checked file failed.
 

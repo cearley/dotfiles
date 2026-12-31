@@ -2,8 +2,8 @@
 
 ## 1. Shell rc templates
 
-- [x] 1.1 Remove the `{{- if has "ai" .tags }}` / `export CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1` / `{{- end }}` block from `home/dot_zshrc.tmpl` (after the `CLAUDE_CONFIG_DIR` block, before `plugins=(`); verify `tests/run-template home/dot_zshrc.tmpl | grep -c CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` prints `0` and `tests/lint-shell home/dot_zshrc.tmpl` passes or reports only findings already present before the edit
-- [x] 1.2 Remove the same block from `home/dot_bashrc.tmpl` (between the `ccenv init` line and the `openspecui` alias block); verify `tests/run-template home/dot_bashrc.tmpl | grep -c CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` prints `0`, the rendered file still exports `CLAUDE_CONFIG_DIR` and still evals `ccenv init`, and `tests/lint-shell home/dot_bashrc.tmpl` passes or reports only pre-existing findings
+- [x] 1.1 Remove the `{{- if has "ai" .tags }}` / `export CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1` / `{{- end }}` block from `home/dot_zshrc.tmpl` (after the `CLAUDE_CONFIG_DIR` block, before `plugins=(`); verify `tests/run-template home/dot_zshrc.tmpl | grep -c CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` prints `0` and `checks/lint-shell home/dot_zshrc.tmpl` passes or reports only findings already present before the edit
+- [x] 1.2 Remove the same block from `home/dot_bashrc.tmpl` (between the `ccenv init` line and the `openspecui` alias block); verify `tests/run-template home/dot_bashrc.tmpl | grep -c CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` prints `0`, the rendered file still exports `CLAUDE_CONFIG_DIR` and still evals `ccenv init`, and `checks/lint-shell home/dot_bashrc.tmpl` passes or reports only pre-existing findings
 - [x] 1.3 Confirm no other source references the flag: `grep -rn CLAUDE_CODE_ENABLE_FUNCTION_HOOKS home/ .claude/ README.md CLAUDE.md AGENTS.md` returns nothing (archived changes under `openspec/changes/archive/` are expected to still mention it)
 
 ## 2. Externals comment

@@ -7,7 +7,7 @@ Runs layered static checks (syntax, shellcheck lint, shfmt format) over the repo
 ## Requirements
 
 ### Requirement: Shell file discovery
-With `--all`, the linter SHALL check under `home/` every `*.sh` file, every `*.sh.tmpl` file, and every other `*.tmpl` file whose source contains a `sh` or `bash` shebang line. It SHALL exclude `home/.chezmoitemplates/` and the paths listed in `tests/lint-shell-exclude.txt`.
+With `--all`, the linter SHALL check under `home/` every `*.sh` file, every `*.sh.tmpl` file, and every other `*.tmpl` file whose source contains a `sh` or `bash` shebang line. It SHALL exclude `home/.chezmoitemplates/` and the paths listed in `checks/lint-shell-exclude.txt`.
 
 #### Scenario: Plain shell script is discovered
 - **WHEN** `home/scripts/shared-utils.sh` exists and isn't excluded
@@ -22,14 +22,14 @@ With `--all`, the linter SHALL check under `home/` every `*.sh` file, every `*.s
 - **THEN** `--all` neither renders nor checks it
 
 ### Requirement: Exclude list
-`tests/lint-shell-exclude.txt` SHALL list source paths, one per line (`#` comments allowed), that `--all` skips. It SHALL NOT affect files passed explicitly, so the pre-commit hook checks every touched file in full. The list is maintained by hand and only shrinks.
+`checks/lint-shell-exclude.txt` SHALL list source paths, one per line (`#` comments allowed), that `--all` skips. It SHALL NOT affect files passed explicitly, so the pre-commit hook checks every touched file in full. The list is maintained by hand and only shrinks.
 
 #### Scenario: Excluded file skipped by --all
 - **WHEN** a failing file is listed in the exclude list
-- **THEN** `tests/lint-shell --all` doesn't check it and doesn't fail because of it
+- **THEN** `checks/lint-shell --all` doesn't check it and doesn't fail because of it
 
 #### Scenario: Excluded file checked when named
-- **WHEN** `tests/lint-shell <excluded file>` is run
+- **WHEN** `checks/lint-shell <excluded file>` is run
 - **THEN** the file is checked and its failures fail the run
 
 ### Requirement: Templates are checked on rendered output
@@ -81,7 +81,7 @@ The syntax layer SHALL parse without executing, using `sh -n` for a `sh` shebang
 - **THEN** that library isn't parsed by the template's syntax check, and is checked as its own `*.sh` file
 
 ### Requirement: Shared shellcheck configuration
-All shellcheck runs, local and CI, SHALL take their settings from the repo-root `.shellcheckrc`, which enables following sourced files. Callers SHALL NOT pass rule enables or disables on the command line. `tests/lint-shell` SHALL run shellcheck at a version pinned in the repo (via `uvx`).
+All shellcheck runs, local and CI, SHALL take their settings from the repo-root `.shellcheckrc`, which enables following sourced files. Callers SHALL NOT pass rule enables or disables on the command line. `checks/lint-shell` SHALL run shellcheck at a version pinned in the repo (via `uvx`).
 
 #### Scenario: Sourced shared utilities are followed
 - **WHEN** a rendered script sources `home/scripts/shared-utils.sh` by absolute path
@@ -107,10 +107,10 @@ The format layer SHALL run `shfmt -d`, at a version pinned in the repo (via `uvx
 - **THEN** the file on disk is unchanged
 
 ### Requirement: Linter invocation
-`tests/lint-shell` SHALL accept file paths or `--all`, skip non-shell files, and exit 0 only when no checked file fails.
+`checks/lint-shell` SHALL accept file paths or `--all`, skip non-shell files, and exit 0 only when no checked file fails.
 
 #### Scenario: Explicit file
-- **WHEN** `tests/lint-shell home/.chezmoiscripts/<script>.sh.tmpl` is run
+- **WHEN** `checks/lint-shell home/.chezmoiscripts/<script>.sh.tmpl` is run
 - **THEN** only that file is checked
 
 #### Scenario: Explicit non-shell file
@@ -133,7 +133,7 @@ A root `justfile` SHALL provide `lint-sh` (`--all`, or a space-separated list of
 - **THEN** plain `*.sh` files under `home/` are rewritten and no `*.tmpl` file is modified
 
 ### Requirement: Pre-commit hook
-A tracked `.githooks/pre-commit` SHALL pass the staged (added, copied, modified, renamed) files under `home/` to `tests/lint-shell` and block the commit on any failure. Unstaged files and the exclude list play no part. The repository SHALL document `just hooks`; `git commit --no-verify` SHALL bypass the hook.
+A tracked `.githooks/pre-commit` SHALL pass the staged (added, copied, modified, renamed) files under `home/` to `checks/lint-shell` and block the commit on any failure. Unstaged files and the exclude list play no part. The repository SHALL document `just hooks`; `git commit --no-verify` SHALL bypass the hook.
 
 #### Scenario: Staged template with a finding
 - **WHEN** a commit stages a `*.sh.tmpl` whose rendered output has a shellcheck finding
@@ -148,14 +148,14 @@ A tracked `.githooks/pre-commit` SHALL pass the staged (added, copied, modified,
 - **THEN** the commit succeeds
 
 ### Requirement: Agent guidance
-Agent-facing instructions loaded under `home/` SHALL tell agents to run `tests/lint-shell <file>` on each shell file or template they create or modify and fix all failures before reporting done, to remove fixed files from the exclude list, to never add files to it, that line numbers refer to rendered output (`tests/run-template <file>` shows it), and to fix template format with `{{-`/`-}}`.
+Agent-facing instructions loaded under `home/` SHALL tell agents to run `checks/lint-shell <file>` on each shell file or template they create or modify and fix all failures before reporting done, to remove fixed files from the exclude list, to never add files to it, that line numbers refer to rendered output (`tests/run-template <file>` shows it), and to fix template format with `{{-`/`-}}`.
 
 #### Scenario: Agent edits a shell template
 - **WHEN** an agent modifies a `*.sh.tmpl` file under `home/`
-- **THEN** the loaded guidance directs it to run `tests/lint-shell <file>` and resolve all failures before completion
+- **THEN** the loaded guidance directs it to run `checks/lint-shell <file>` and resolve all failures before completion
 
 ### Requirement: Complexity check
-A fourth layer SHALL run `tests/bin/shellmetrics --csv` against the same rendered bytes the other layers check (plain file content for `*.sh`, the `tests/run-template` output for a template), and SHALL fail the file if any reported function's CCN (cyclomatic complexity number) exceeds 10. This layer SHALL run independently of the lint and format layers: a file that fails shellcheck or shfmt still runs the complexity layer and reports its own result.
+A fourth layer SHALL run `checks/shellmetrics --csv` against the same rendered bytes the other layers check (plain file content for `*.sh`, the `tests/run-template` output for a template), and SHALL fail the file if any reported function's CCN (cyclomatic complexity number) exceeds 10. This layer SHALL run independently of the lint and format layers: a file that fails shellcheck or shfmt still runs the complexity layer and reports its own result.
 
 #### Scenario: Function under threshold passes
 - **WHEN** every function in a checked file has CCN of 10 or less

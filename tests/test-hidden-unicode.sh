@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Behaviour tests for tests/lint-hidden-unicode, in a scratch repo.
+# Behaviour tests for checks/lint-hidden-unicode, in a scratch repo.
 #
 # Usage: tests/test-hidden-unicode.sh
 
 set -euo pipefail
 
-LINT="$(cd "$(dirname "$0")" && pwd)/lint-hidden-unicode"
+LINT="$(cd "$(dirname "$0")/.." && pwd)/checks/lint-hidden-unicode"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1

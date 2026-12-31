@@ -6,7 +6,7 @@ Prints where each one is, never the value. The dotfiles repo is public, so the v
 are read from `chezmoi data` and its encrypted .private-names.sops, not listed here.
 Runs from .githooks here, and from ~/.gitconfig-personal-details in the owner's other repos.
 
-Usage: tests/lint-personal-details [<commit message file>]   # default: the staged changes
+Usage: checks/lint-personal-details [<commit message file>]   # default: the staged changes
 """
 
 import json

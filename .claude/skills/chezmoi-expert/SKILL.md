@@ -116,7 +116,7 @@ requirement heading (it's over 1,200 lines) and see
   or `tests/run-template --inline '{{ ... }}'` for a one-off expression.
 - Raw `chezmoi execute-template < file.tmpl` only works for templates with **no**
   `keepassxcAttribute` calls — it has no KeePassXC context.
-- Lint every shell file/template you touch: `tests/lint-shell <file>`. Line numbers
+- Lint every shell file/template you touch: `checks/lint-shell <file>`. Line numbers
   in its output refer to the **rendered** output, not the template source.
 - **Never** run `shfmt` on a `.tmpl` file directly — it corrupts template syntax. Fix
   template whitespace with `{{-`/`-}}` instead.

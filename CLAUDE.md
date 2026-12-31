@@ -9,6 +9,7 @@ Quick reference guide for AI assistants working with this chezmoi dotfiles repos
 - **Glossary**: `GLOSSARY.md` - Disambiguates overloaded terms (`profile`, `trusted`, script-ordering vocabulary, two-tier secret model)
 - **OpenSpec specs**: `openspec/specs/` - Capability specifications and design
 - **Claude Code profile settings**: `home/dot_claude*/.claude-settings.json`, next to each `modify_settings.json.tmpl`. It's plain JSON in `settings.json`'s shape; the header of `home/.chezmoitemplates/claude-settings-modifier` explains how it's applied. Never `chezmoi add` a profile `settings.json`.
+- **`checks/` and `tests/`**: `checks/` holds the linters and commit checks that the Git hooks and `just lint` run. `tests/` holds only what `just test` runs, plus its harness (`run-template`, mocks, fixtures).
 - **Code style examples**: "Code Style Quick Reference" note in the `chezmoi` basic-memory project - Extended cookbook
 
 ## Common Commands

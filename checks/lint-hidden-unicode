@@ -4,7 +4,7 @@
 Checks the name and staged content of every tracked file. Run by .githooks/pre-commit and CI.
 If a file needs such a character, write it as an escape, e.g. \\u200b.
 
-Usage: tests/lint-hidden-unicode
+Usage: checks/lint-hidden-unicode
 """
 
 import re

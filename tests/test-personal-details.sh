@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Behaviour tests for tests/lint-personal-details, run through .githooks and through the hook in
+# Behaviour tests for checks/lint-personal-details, run through .githooks and through the hook in
 # the global Git config. Commits only in scratch repos, with fake `chezmoi` and `sops` commands supplying made-up settings.
 #
 # Usage: tests/test-personal-details.sh
@@ -24,7 +24,7 @@ check() { # <name> <command...>
 has() { grep -qF -- "$2" <<<"$1"; }
 lacks() { ! has "$1" "$2"; }
 
-mkdir -p "$scratch/home" "$scratch/bin" "$scratch/repo/tests"
+mkdir -p "$scratch/home" "$scratch/bin" "$scratch/repo/checks"
 # Rendered before the fake chezmoi is on the PATH.
 "$REPO_ROOT/tests/run-template" "$REPO_ROOT/home/dot_gitconfig.tmpl" >"$scratch/gitconfig"
 "$REPO_ROOT/tests/run-template" "$REPO_ROOT/home/dot_gitconfig-personal-details.tmpl" >"$scratch/home/.gitconfig-personal-details"
@@ -44,7 +44,7 @@ email="pat@""doe-family.net"
 repo="$scratch/repo"
 git init -q "$repo"
 cp -R "$REPO_ROOT/.githooks" "$repo/"
-cp "$REPO_ROOT/tests/lint-personal-details" "$REPO_ROOT/tests/lint-hidden-unicode" "$repo/tests/"
+cp "$REPO_ROOT/checks/lint-personal-details" "$REPO_ROOT/checks/lint-hidden-unicode" "$repo/checks/"
 printf '# comment\nHooli\noes.\n' >"$repo/.private-names.sops"
 printf '#!/bin/sh\nexec cat "$2"\n' >"$scratch/bin/sops"
 chmod +x "$scratch/bin/sops"

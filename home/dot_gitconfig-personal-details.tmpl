@@ -5,4 +5,4 @@
 [hook "personal-details"]
 	event = pre-commit
 	event = commit-msg
-	command = PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" '{{ dir .chezmoi.sourceDir }}/tests/lint-personal-details'
+	command = PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\" '{{ dir .chezmoi.sourceDir }}/checks/lint-personal-details'

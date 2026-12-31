@@ -109,7 +109,7 @@ just check  # lint plus the isolated shell test suites
 just fmt    # rewrite plain home/**/*.sh with shfmt (templates are never touched)
 ```
 
-The pre-commit hook runs `tests/lint-shell` on the staged files under `home/` (their working-tree contents) and blocks the commit on any failure; bypass it with `git commit --no-verify`. `just lint` skips the known-failing files listed in `tests/lint-shell-exclude.txt`, but the hook and `tests/lint-shell <file>` always check a file in full, so fix a file when you touch it and remove it from the list. The list only shrinks. `just fmt` only rewrites plain `*.sh` files, so fix `*.sh.tmpl` format differences by hand with whitespace control (`{{-` / `-}}`).
+The pre-commit hook runs `checks/lint-shell` on the staged files under `home/` (their working-tree contents) and blocks the commit on any failure; bypass it with `git commit --no-verify`. `just lint` skips the known-failing files listed in `checks/lint-shell-exclude.txt`, but the hook and `checks/lint-shell <file>` always check a file in full, so fix a file when you touch it and remove it from the list. The list only shrinks. `just fmt` only rewrites plain `*.sh` files, so fix `*.sh.tmpl` format differences by hand with whitespace control (`{{-` / `-}}`).
 
 **Secret scan:** `~/.gitconfig` runs [gitleaks](https://github.com/gitleaks/gitleaks) on the staged changes before every commit, in every repo, and blocks the commit if it finds a secret. It runs alongside a repo's own hooks. For a false alarm, end the line with a `gitleaks:allow` comment, or add the finding's fingerprint to a `.gitleaksignore` file in that repo. To turn it off for one repo, run `git config hook.secret-scan.enabled false` there.
 

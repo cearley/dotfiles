@@ -1,4 +1,4 @@
-# Files that `tests/lint-shell --all` skips (known failures). One path per line.
+# Files that `checks/lint-shell --all` skips (known failures). One path per line.
 # Applies to --all only; named/staged files are always checked. Edit by hand.
 # Only shrinks: remove a file once it is fixed, never add one.
 home/.chezmoiscripts/run_after_darwin-99-report-script-failures.sh.tmpl
