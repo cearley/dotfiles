@@ -12,12 +12,17 @@ on:
       - .github/workflows/macos-tests.yml
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
 
   tests:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install test tools
         run: brew install bash chezmoi fd gitleaks jq just uv yq

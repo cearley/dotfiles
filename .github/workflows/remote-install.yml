@@ -22,12 +22,17 @@ on:
     - cron: "17 9 * * 1"   # Mondays 09:17 UTC
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
 
   test_remote_install:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Test remote install script
         shell: bash
