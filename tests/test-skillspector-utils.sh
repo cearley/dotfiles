@@ -169,8 +169,8 @@ mkdir -p "$apply_home/.claude/skills" "$apply_home/.local/lib/skillspector-basel
     "$apply_home/.local/share/claude-plugins/plugins/demo/skills"
 cp "$rendered" "$apply_home/.local/lib/skillspector-utils.sh"
 echo "version: 2" >"$apply_home/.local/lib/skillspector-baselines/crit-skill.yaml"
-run_script() { # <script name>
-    HOME="$apply_home" LANG=C PATH="$fake_bin:$PATH" bash "$scratch/$1" 2>&1
+run_script() { # <script name>; /bin/bash because the scripts use it, and it is 3.2 on macOS
+    HOME="$apply_home" LANG=C PATH="$fake_bin:$PATH" /bin/bash "$scratch/$1" 2>&1
 }
 run_script scan-claude-skills >/dev/null
 expected="[WARNING] Additional warnings from this apply:
