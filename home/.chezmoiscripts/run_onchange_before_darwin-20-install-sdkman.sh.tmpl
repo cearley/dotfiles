@@ -2,10 +2,12 @@
 #!/bin/bash
 
 # run_onchange trigger - Every 30 days:  {{ includeTemplate "time-bucket" (dict "days" 30) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "sdkman") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "sdkman"
 
 if ! require_tools curl zip unzip; then
     exit 1
@@ -22,6 +24,7 @@ fi
 if [[ -d "$HOME/.sdkman" ]] && [[ -f "$HOME/.sdkman/bin/sdkman-init.sh" ]]; then
     print_message "info" "sdkman is already installed. Updating..."
     # Run under modern bash; sdkman-init sources helpers that use bash 4+ syntax.
+    # shellcheck disable=SC2016 # the modern Bash expands it
     "$MODERN_BASH" -c 'set +u; source "$HOME/.sdkman/bin/sdkman-init.sh"; sdk selfupdate'
     exit 0
 fi
@@ -30,9 +33,8 @@ print_message "info" "Installing sdkman (Software Development Kit Manager)..."
 
 # Install sdkman using the official installation script from sdkman.io
 export SDKMAN_DIR="{{ .chezmoi.homeDir -}}/.sdkman"
-curl -s "https://get.sdkman.io" | "$MODERN_BASH"
+curl -fsS "https://get.sdkman.io" | "$MODERN_BASH"
 
 print_message "success" "sdkman installed successfully!"
 print_message "info" "sdkman installed to: $SDKMAN_DIR. You may need to restart your terminal to start using it."
-
 {{ end -}}

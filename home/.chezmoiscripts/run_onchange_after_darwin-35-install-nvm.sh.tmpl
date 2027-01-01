@@ -1,24 +1,28 @@
 {{- if eq .chezmoi.os "darwin" -}}
 #!/bin/bash
 # re-run trigger - changes or every 30 days: {{ includeTemplate "time-bucket" (dict "days" 30) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "nvm") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "nvm"
 
 print_message "info" "Fetching latest nvm version..."
-NVM_VERSION=$(curl -s "https://api.github.com/repos/nvm-sh/nvm/releases/latest" | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'])" 2>/dev/null || true)
+# Not the API: it is rate limited, which fails on shared addresses such as GitHub's runners.
+latest_url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/nvm-sh/nvm/releases/latest) || latest_url=""
+NVM_VERSION="${latest_url##*/}"
 
-if [ -z "$NVM_VERSION" ]; then
-    print_message "warning" "Failed to fetch latest nvm version — skipping nvm update"
-    exit 0
+if [[ "$NVM_VERSION" != v* ]]; then
+    print_message "error" "Failed to look up the latest nvm version"
+    exit 1
 fi
 
 print_message "info" "Installing nvm $NVM_VERSION..."
 
 # Install or update nvm using the official installation script
 # (The script will overwrite the existing version without deleting your installed Node.js versions)
-curl -o- "https://raw.githubusercontent.com/nvm-sh/nvm/$NVM_VERSION/install.sh" | bash
+curl -fo- "https://raw.githubusercontent.com/nvm-sh/nvm/$NVM_VERSION/install.sh" | bash
 
 if [ ! -d "$HOME/.nvm" ]; then
     print_message "error" "nvm installation script did not create $HOME/.nvm"
@@ -27,5 +31,4 @@ fi
 
 print_message "success" "nvm installed successfully!"
 print_message "info" "You may need to restart your terminal or run 'source ~/.zshrc' to use nvm"
-
 {{ end -}}

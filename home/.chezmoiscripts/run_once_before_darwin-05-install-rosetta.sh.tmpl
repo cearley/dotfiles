@@ -2,7 +2,12 @@
 {{- if and (eq .chezmoi.os "darwin") (eq .chezmoi.arch "arm64") -}}
 #!/bin/bash
 
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "rosetta") .) }}
+
+set -euo pipefail
+
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "rosetta"
 
 if /usr/bin/pgrep oahd >/dev/null 2>&1; then
     print_message "skip" "Skipping Rosetta installation: Rosetta is already installed"

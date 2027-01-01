@@ -2,7 +2,8 @@
 # Behaviour tests for these setup scripts, and for the bootstrap hook in hooks/pre:
 # install-packages and brew-bundle-install (Homebrew on Intel Macs), install-bicep-cli,
 # setup-age-key and setup-github-auth (which tags need what), setup-ssh-github (commit signing
-# check only), login-atuin, update-hosts, install-sdks, setup-remote-login, and the waiting period
+# check only), login-atuin, update-hosts, install-sdks, setup-remote-login, how the install and
+# build scripts record failures (retry_on_failure and try in shared-utils), and the waiting period
 # for new releases (install-bun-packages, install-tools, ~/.npmrc and ~/.bunfig.toml).
 #
 # Rendered scripts run with a scratch HOME and stub sudo/atuin/az commands.
@@ -161,6 +162,178 @@ check "bicep: a successful install records no failure" test "$rc" -eq 0 -a -x "$
 run_bicep fail
 check "bicep: an existing install is left alone" test "$rc" -eq 0 -a ! -s "$scratch/az.log"
 
+# --- shared-utils: retry_on_failure and try ---------------------------------------------------
+retry_home="$scratch/retry"
+mkdir -p "$retry_home"
+run_retry() { # <what the script does after retry_on_failure>
+    rm -rf "$retry_home/.local"
+    printf 'set -euo pipefail\nsource "%s"\nretry_on_failure demo\n%s\n' "$REPO_ROOT/home/scripts/shared-utils.sh" "$1" >"$scratch/retry-script"
+    rc=0
+    out=$(HOME="$retry_home" /bin/bash "$scratch/retry-script" 2>&1) || rc=$?
+    last=$(cat "$retry_home/.local/state/chezmoi-scripts/demo.last-failure" 2>/dev/null) || true
+    pending=$(cat "$retry_home/.local/state/chezmoi-scripts/demo.pending" 2>/dev/null) || true
+}
+while IFS='|' read -r what body; do
+    run_retry "${body//PIPE/|}; echo continued"
+    check "retry: $what is recorded and exits 0" test "$rc" -eq 0 -a -n "$last" -a "$last" = "$pending"
+    check "retry: $what stops the script" lacks "$out" continued
+done <<'CASES'
+a failed command|false
+a failed pipe|false PIPE cat
+exit 1|exit 1
+a failure inside a function|f() { false; }; f
+CASES
+run_retry "echo fine"
+check "retry: success records nothing" test "$rc" -eq 0 -a ! -e "$retry_home/.local"
+while read -r signal code; do
+    run_retry "kill -$signal \$\$; echo continued"
+    check "retry: $signal stops and records nothing" test "$rc" -eq "$code" -a ! -e "$retry_home/.local"
+    run_retry "try false; kill -$signal \$\$; echo continued"
+    check "retry: $signal after a failed item still stops" test "$rc" -eq "$code" -a ! -e "$retry_home/.local"
+    run_retry "try sh -c 'exit $code'; echo continued"
+    check "try: a command that $signal stopped stops the script" test "$rc" -eq "$code" -a ! -e "$retry_home/.local"
+done <<<$'INT 130\nTERM 143'
+run_retry "try sh -c 'exit 3' first; try echo second ran; try false third"
+check "try: later items still run after a failure" has "$rc $out" "second ran"
+check "try: the failed item is named in .pending" test "$rc" -eq 0 -a "$pending" = "$last (sh -c exit 3 first; false third)"
+check "try: .last-failure contains no item" grep -qxE '[0-9TZ:-]+' <<<"$last"
+
+# --- install scripts: every one records its failures ------------------------------------------
+missing=""
+while read -r script name; do
+    source_file=$(cat "$REPO_ROOT"/home/.chezmoiscripts/*-"$script".sh.tmpl)
+    if lacks "$source_file" "retry_on_failure \"$name\"" || lacks "$source_file" "\"failure-stamp\" (merge (dict \"name\" \"$name\")"; then
+        missing+=" $script"
+    fi
+done <<'SCRIPTS'
+install-rosetta rosetta
+install-rust rust
+install-sdkman sdkman
+install-uv uv
+install-nvm nvm
+install-claude-code claude-code
+install-codex-cli codex
+build-hcom-from-source hcom-build
+build-freshbooks-mcp-server freshbooks-mcp-server
+install-sdks sdks
+install-tools uv-tools
+install-bun-packages bun-packages
+install-cargo-packages cargo-packages
+install-claude-skills claude-skills
+install-claude-plugins claude-plugins
+install-claude-mcp-servers claude-mcp-servers
+SCRIPTS
+[ -z "$missing" ] || echo "Not recording failures under the right name:$missing"
+check "every install script records its failures" test -z "$missing"
+
+# Stubs only: a command without one must not reach the real tool, so PATH has no Homebrew.
+inst="$scratch/inst"
+inst_stamps="$inst/.local/state/chezmoi-scripts"
+mkdir -p "$inst/bin"
+inst_data="(dict \"tags\" (list \"dev\" \"ai\") \"chezmoi\" (dict \"os\" \"darwin\" \"homeDir\" \"$inst\" \"sourceDir\" \"$REPO_ROOT/home\"))"
+stub() { # <command> <body>
+    printf '#!/bin/bash\n%s\n' "$2" >"$inst/bin/$1"
+    chmod +x "$inst/bin/$1"
+}
+run_install() { # <script> [<template data>]
+    rm -rf "$inst/.local"
+    : >"$inst/log"
+    # The profile list depends on the machine, so the test uses one profile.
+    render "${2:-$inst_data}" ".chezmoiscripts/*-$1.sh.tmpl" |
+        sed -E 's|^(for_each_claude_env [a-z_]+) .*|\1 "~/.claude"|' >"$inst/script"
+    rc=0
+    out=$(HOME="$inst" PATH="$inst/bin:/usr/bin:/bin" /bin/bash "$inst/script" 2>&1) || rc=$?
+    log=$(cat "$inst/log")
+}
+# shellcheck disable=SC2016 # the stubs expand their own arguments
+{
+    stub curl 'exit 1'
+    stub uv 'exit 1'
+    run_install install-uv
+    check "uv: a failed update lets the apply continue and is retried" test "$rc" -eq 0 -a -e "$inst_stamps/uv.last-failure"
+    mkdir -p "$inst/.nvm"
+    run_install install-nvm
+    check "nvm: a failed version lookup is recorded" test "$rc" -eq 0 -a -e "$inst_stamps/nvm.last-failure"
+    stub curl "echo \"\$*\" >>\"$inst/log\"
+case \"\$*\" in *releases/latest) printf %s \"\$LATEST\" ;; esac"
+    export LATEST=https://github.com/nvm-sh/nvm/releases/tag/v9.9.9
+    run_install install-nvm
+    check "nvm: the version comes from the releases/latest redirect" has "$log" "raw.githubusercontent.com/nvm-sh/nvm/v9.9.9/install.sh"
+    check "nvm: a successful install records nothing" test "$rc" -eq 0 -a ! -e "$inst_stamps"
+    export LATEST=https://github.com/nvm-sh/nvm/releases
+    run_install install-nvm
+    check "nvm: a lookup that isn't a version is recorded" test "$rc" -eq 0 -a -e "$inst_stamps/nvm.last-failure"
+    unset LATEST
+}
+mkdir -p "$inst/work/hcom"
+touch "$inst/work/hcom/Cargo.toml"
+run_install build-hcom-from-source
+check "hcom: a Mac without Rust is recorded" test "$rc" -eq 0 -a -e "$inst_stamps/hcom-build.last-failure"
+run_install install-cargo-packages
+check "cargo: a Mac without Rust is recorded" test "$rc" -eq 0 -a -e "$inst_stamps/cargo-packages.last-failure"
+
+list_data() { # <package key> <items as template list arguments>
+    echo "(dict \"chezmoi\" (dict \"os\" \"darwin\" \"homeDir\" \"$inst\" \"sourceDir\" \"$REPO_ROOT/home\") \"tag_choices\" (list \"unused\") \"packages\" (dict \"darwin\" (dict \"core\" (dict \"$1\" (list $2)))))"
+}
+# shellcheck disable=SC2016 # the stubs expand their own arguments
+{
+    stub uv 'echo "uv $*"; [ "$3" != bad ]'
+    run_install install-tools "$(list_data uv '"bad" "good"')"
+    pending=$(cat "$inst_stamps/uv-tools.pending" 2>/dev/null) || true
+    check "uv tools: one bad tool doesn't stop the others" has "$rc $out" "uv tool install good"
+    check "uv tools: the failed tool is named" has "$rc $pending" "(uv tool install bad)"
+}
+
+agent_data="(dict \"tags\" (list \"ai\") \"chezmoi\" (dict \"os\" \"darwin\" \"homeDir\" \"$inst\" \"sourceDir\" \"$REPO_ROOT/home\") \"packages\" (dict \"darwin\" (dict \"ai\" (dict \"agents\" (dict \"claude_code\" (dict
+    \"plugin_marketplaces\" (list \"bad/market\" \"good/market\") \"plugins\" (list \"bad@market\" \"good@market\") \"skills\" (list \"bad/skill\" \"good/skill\")
+    \"mcp_servers\" (list
+        (dict \"name\" \"one\" \"command\" \"run one\" \"env\" (dict \"FIXED\" \"a b\" \"FROM_SHELL\" \"\"))
+        (dict \"name\" \"two\" \"command\" \"run two\"))))))))"
+mkdir -p "$inst/.claude"
+# shellcheck disable=SC2016 # the stubs expand their own arguments
+{
+    stub claude "echo \"\$*\" >>\"$inst/log\""
+    run_install install-claude-plugins "$agent_data"
+    check "plugins: a working install records nothing" test "$rc" -eq 0 -a -n "$log" -a ! -e "$inst_stamps"
+    stub claude "echo \"\$*\" >>\"$inst/log\"; [[ \"\$*\" != *bad* ]]"
+    run_install install-claude-plugins "$agent_data"
+    pending=$(cat "$inst_stamps/claude-plugins.pending" 2>/dev/null) || true
+    check "plugins: a failed install is recorded" has "$rc $pending" "plugins install bad@market"
+    check "plugins: a failed marketplace is recorded" has "$pending" "marketplace add bad/market"
+    check "plugins: later items are still installed" has "$log" "plugins install good@market"
+
+    stub npx "echo \"\$* [\$CLAUDE_CONFIG_DIR]\" >>\"$inst/log\"; [[ \"\$*\" != *bad* ]]"
+    run_install install-claude-skills "$agent_data"
+    pending=$(cat "$inst_stamps/claude-skills.pending" 2>/dev/null) || true
+    check "skills: later skills still go to the default profile" has "$rc $log" "skills add good/skill -g -a claude-code -y [$inst/.claude]"
+    check "skills: the failed skill is named" has "$pending" "skills add bad/skill"
+    check "skills: a working one isn't named" lacks "$pending" good/skill
+
+    stub claude "echo \"\$*\" >>\"$inst/log\""
+    FROM_SHELL=x run_install install-claude-mcp-servers "$agent_data"
+    check "MCP: a working registration records nothing" test "$rc" -eq 0 -a ! -e "$inst_stamps"
+    check "MCP: a server gets its variables" has "$log" "mcp add --scope user one -e FIXED=a b -e FROM_SHELL=x -- run one"
+    check "MCP: a server without variables is registered" has "$log" "mcp add --scope user two -- run two"
+    run_install install-claude-mcp-servers "$agent_data"
+    check "MCP: a server with an unset variable is skipped" has "$rc $log" "0 mcp add --scope user two"
+    # Both servers exist: the first add of each fails, and the one after the removal works.
+    stub claude "echo \"\$*\" >>\"$inst/log\"
+[[ \"\$*\" == *remove* ]] || [ \"\$(grep -cxF -- \"\$*\" \"$inst/log\")\" -gt 1 ] || { echo already exists; exit 1; }"
+    FROM_SHELL=x run_install install-claude-mcp-servers "$agent_data"
+    check "MCP: an existing server is updated" has "$out" "Updated MCP server: two"
+    check "MCP: an update removes the old entry first" has "$log" "mcp remove two --scope user"
+    check "MCP: an update records nothing" test "$rc" -eq 0 -a ! -e "$inst_stamps"
+    # The update fails once, so the third add is the restore.
+    stub claude "echo \"\$*\" >>\"$inst/log\"
+[[ \"\$*\" == *remove* ]] || [ \"\$(grep -cxF -- \"\$*\" \"$inst/log\")\" -gt 2 ] || { echo already exists; exit 1; }"
+    run_install install-claude-mcp-servers "$agent_data"
+    check "MCP: a failed update is restored and recorded" test "$rc" -eq 0 -a "$(grep -c "mcp add" <<<"$log")" -eq 3 -a -e "$inst_stamps/claude-mcp-servers.last-failure"
+    stub claude "echo \"\$*\" >>\"$inst/log\"; [[ \"\$*\" != *one* ]]"
+    FROM_SHELL=x run_install install-claude-mcp-servers "$agent_data"
+    check "MCP: a failed registration is recorded" test "$rc" -eq 0 -a -e "$inst_stamps/claude-mcp-servers.last-failure"
+    check "MCP: later servers are still registered" has "$log" "user two"
+}
+
 # --- setup-ssh-github: commit signing check ---------------------------------------------------
 # Only this function runs; the rest of the script changes keys and the GitHub account.
 "$REPO_ROOT/tests/run-template" "$REPO_ROOT"/home/.chezmoiscripts/*-setup-ssh-github.sh.tmpl |
@@ -240,7 +413,16 @@ check "new Mac: tools in ~/.local/bin are found" test "$rc" -eq 0
 
 render "$data" ".chezmoiscripts/*-install-sdks.sh.tmpl" >"$scratch/sdk-script"
 on_new_mac bash "$scratch/sdk-script"
-check "new Mac: install-sdks fails without SDKMAN" test "$rc" -ne 0
+check "new Mac: install-sdks is recorded without SDKMAN" test "$rc" -eq 0 -a -e "$stamps/sdks.last-failure"
+rm -rf "$stamps"
+# shellcheck disable=SC2016
+if [ "$(/bin/bash -c 'echo "${BASH_VERSINFO[0]}"')" -lt 4 ]; then # only macOS's Bash needs the switch
+    sed "s|/opt/homebrew/bin/bash|$new_mac/no-bash|" "$scratch/sdk-script" >"$scratch/sdk-no-bash"
+    on_new_mac /bin/bash "$scratch/sdk-no-bash"
+    check "new Mac: install-sdks is recorded without Homebrew's Bash" test "$rc" -eq 0 -a -e "$stamps/sdks.last-failure"
+    check "new Mac: without Homebrew's Bash, the message says so" has "$out" no-bash
+    rm -rf "$stamps"
+fi
 mkdir -p "$new_mac/.sdkman/bin"
 # shellcheck disable=SC2016
 echo 'sdk() { echo "sdk $*"; }' >"$new_mac/.sdkman/bin/sdkman-init.sh"

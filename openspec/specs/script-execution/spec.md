@@ -115,28 +115,40 @@ Scripts SHALL source shared utilities for consistent functionality and messaging
 - **THEN** output SHALL use consistent emoji formatting (💡 for info)
 
 ### Requirement: Error Handling
-Scripts SHALL handle errors gracefully and provide meaningful exit codes. A `run_onchange_` script whose re-execution is gated on its own rendered-content hash SHALL exit non-zero if any individual operation it attempted did not complete successfully, even when it continues past that failure to attempt remaining operations — chezmoi only retries a `run_onchange_` script on the next apply when the prior run did not exit successfully, so a script that logs a warning and exits `0` after a partial failure will not be retried by advice to "run `chezmoi apply` again" unless its own content also happens to change.
+A failed install or build SHALL NOT stop `chezmoi apply`. Scripts named `install-*` or `build-*` SHALL record the failure, exit 0 and run again on the next apply, using `retry_on_failure` and `try` from `shared-utils.sh`, or `record_script_failure`. Every other script SHALL exit non-zero when it fails, unless its own specification says otherwise, because chezmoi runs a `run_onchange_` script again only after a failed exit or a change in its content.
+
+#### Scenario: An install script fails
+- **WHEN** a command fails in a script that called `retry_on_failure <name>`, or the script exits non-zero, for example because a tool is missing
+- **THEN** the failure SHALL be recorded under `<name>` and the script SHALL exit 0
+- **AND** the script SHALL embed the `failure-stamp` template with the same name, so the recorded failure makes chezmoi run it again on the next apply
+
+#### Scenario: One item of a list fails
+- **WHEN** a script installs a list and an item run through `try` fails
+- **THEN** the script SHALL warn and continue with the remaining items
+- **AND** SHALL record one failure that names every failed item
+
+#### Scenario: The user stops the apply
+- **WHEN** an install script receives Ctrl-C or a terminate signal, or the command it runs was stopped by one
+- **THEN** the script SHALL exit 130 or 143 and record nothing, so the apply stops
+
+#### Scenario: Homebrew is missing
+- **WHEN** `brew` is not installed
+- **THEN** `install-packages` and `brew-bundle-install` SHALL exit non-zero, as `package-management` requires
+
+#### Scenario: Another script fails
+- **WHEN** a script that sets something up hits a critical error, or one of several operations fails
+- **THEN** the script SHALL display an error or warning, and its final exit status SHALL be non-zero
 
 #### Scenario: Non-critical error continuation
-- **WHEN** a script encounters a non-critical error
+- **WHEN** a script encounters an error that doesn't affect its result
 - **THEN** the script SHALL log a warning and continue execution
-
-#### Scenario: Critical error termination
-- **WHEN** a script encounters a critical error (e.g., missing prerequisites)
-- **THEN** the script SHALL exit with a non-zero status code
-- **AND** SHALL display an error message indicating the failure
-
-#### Scenario: Non-critical failure in a run_onchange script still yields a retryable exit
-- **WHEN** a `run_onchange_` script logs a warning for one or more non-critical per-item failures (e.g. one package among several failed to install) and continues to attempt remaining items
-- **THEN** the script's own final exit status SHALL be non-zero if any item failed
-- **AND** any message advising the user to re-run `chezmoi apply` SHALL be truthful — that re-run SHALL actually re-attempt the script
 
 ### Requirement: Strict Error Mode in run_onchange Scripts
 All `run_onchange_` scripts SHALL begin with `set -euo pipefail` immediately after the shebang line. Scripts SHALL NOT use partial error modes such as `set -e` alone or `set -uo pipefail` alone.
 
 #### Scenario: Script fails fast on unexpected error
 - **WHEN** any command in a `run_onchange_` script exits with a non-zero status and is not guarded by `if`, `||`, `&&`, or `while`
-- **THEN** the script SHALL exit immediately with a non-zero status
+- **THEN** the script SHALL end immediately, with the exit status that the Error Handling requirement sets
 - **AND** shall NOT continue executing subsequent commands
 
 #### Scenario: Unset variable is caught
@@ -210,7 +222,7 @@ When a script replaces an existing managed resource (e.g. a registered MCP serve
 #### Scenario: Replacement fails
 - **WHEN** a script attempts to replace an existing managed resource and the new registration fails
 - **THEN** the prior resource SHALL still be present (either never removed, or explicitly restored)
-- **AND** the script SHALL report the failure and exit non-zero per the Error Handling requirement
+- **AND** the script SHALL report the failure and handle it per the Error Handling requirement
 
 ### Requirement: Periodic Re-run Cadence Policy
 A script SHALL use `run_onchange_` with a `home/.chezmoitemplates/time-bucket`-based trigger comment, instead of `run_once_`, when periodic re-execution provides real value: self-healing credential/session state, catching version drift, or re-asserting configuration that can be reset by external events (e.g. an OS upgrade). A script SHALL remain `run_once_` when it is a genuinely one-shot bootstrap step whose outcome does not spontaneously drift, or whose internal logic only ever installs and never re-checks/upgrades on re-run (converting such a script would add re-execution overhead with no behavioral effect).

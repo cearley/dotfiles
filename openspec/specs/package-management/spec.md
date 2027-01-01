@@ -463,7 +463,7 @@ The system SHALL support native installation of Claude Code (Anthropic's AI codi
 #### Scenario: Installation failure handling
 - **WHEN** the Claude Code installation command fails
 - **THEN** the script SHALL display an error message using `print_message "error"`
-- **AND** SHALL exit with a non-zero status code
+- **AND** SHALL record the failure and exit 0, per the Error Handling requirement in `script-execution`
 - **AND** SHALL provide troubleshooting guidance
 
 #### Scenario: Post-installation verification
@@ -1080,9 +1080,13 @@ npm, bun and the packages installed by `install-tools` SHALL ignore releases les
 
 #### Scenario: Failures recorded during this apply
 - **WHEN** one or more scripts call `record_script_failure` during a `chezmoi apply`
-- **THEN** `report-script-failures` SHALL print one warning line per failed script, naming it and its failure time
+- **THEN** `report-script-failures` SHALL print one warning line per failed script, naming it, its failure time and any detail, such as the items that failed
 - **AND** SHALL delete each reported `.pending` file
 - **AND** SHALL exit 0
+
+#### Scenario: Failure with a detail
+- **WHEN** a script calls `record_script_failure <name> <detail>`
+- **THEN** the `.pending` file SHALL hold the timestamp followed by the detail in parentheses, and `.last-failure` only the timestamp
 
 #### Scenario: No failures pending
 - **WHEN** no `.pending` files exist, including when the state directory itself does not exist

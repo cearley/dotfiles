@@ -89,5 +89,17 @@ jobs:
             exit 1
           fi
           echo "✅ this checkout's home/ tree was applied to the destination"
+
+          # A failed install doesn't stop the apply, so look for recorded failures.
+          failed=""
+          for file in "$HOME/.local/state/chezmoi-scripts/"*.last-failure; do
+            [ -e "$file" ] || continue
+            failed="$failed $(basename "$file" .last-failure)"
+          done
+          if [ -n "$failed" ]; then
+            echo "❌ these scripts recorded a failure:$failed"
+            exit 1
+          fi
+          echo "✅ no script recorded a failure"
         env:
           REPO: ${{github.workspace}}

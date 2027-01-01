@@ -1,7 +1,7 @@
 {{- /* Last-failure stamp for a `run_onchange_*` script - forces a retry after a failed run.
 
-     A script that records a failure with `record_script_failure <name>`
-     (home/scripts/shared-utils.sh) can exit 0 so `chezmoi apply` continues,
+     A script that records a failure with `retry_on_failure <name>` or
+     `record_script_failure <name>` (home/scripts/shared-utils.sh) can exit 0 so `chezmoi apply` continues,
      yet still re-run on the next apply: embed this template's value in a
      comment near the top of the script, and each new failure timestamp
      changes the rendered-script hash. Success leaves the stamp untouched,
@@ -9,7 +9,7 @@
      happens.
 
      Parameter (merge into the template context):
-     - name (required): stamp name, must match the record_script_failure argument.
+     - name (required): stamp name, must match the name passed to that function.
        Say what the script does; leave out its position number, which can change.
 
      Example:

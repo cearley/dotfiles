@@ -2,10 +2,12 @@
 #!/bin/bash
 
 # run_onchange trigger - packages.yaml changes or every 7 days:  {{ includeTemplate "time-bucket" (dict "days" 7) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "uv-tools") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "uv-tools"
 
 if ! require_tools uv; then
     exit 1
@@ -21,7 +23,7 @@ uv tool update --all || print_message "warning" "uv tool update --all had errors
 {{- range $groups }}
 # Install {{ .category }} tools
 {{- range .items }}
-uv tool install {{ . }}
+try uv tool install {{ . }}
 {{- end }}
 {{- end }}
 {{ end -}}

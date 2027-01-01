@@ -2,10 +2,12 @@
 #!/bin/bash
 
 # run_onchange trigger - packages.yaml changes or every 7 days:  {{ includeTemplate "time-bucket" (dict "days" 7) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "bun-packages") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "bun-packages"
 
 if ! require_tools bun; then
     exit 1
@@ -22,7 +24,7 @@ bun update -g --config="$bun_config" || true
 {{- range $groups }}
 # Install {{ .category }} bun packages
 {{- range .items }}
-bun add -g --config="$bun_config" {{ . }}
+try bun add -g --config="$bun_config" {{ . }}
 {{- end }}
 {{- end }}
 {{ end -}}

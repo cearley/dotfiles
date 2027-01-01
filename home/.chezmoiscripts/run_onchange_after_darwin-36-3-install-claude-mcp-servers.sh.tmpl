@@ -2,10 +2,12 @@
 #!/bin/bash
 
 # run_onchange trigger - packages.yaml changes or every 7 days: {{ includeTemplate "time-bucket" (dict "days" 7) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "claude-mcp-servers") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "claude-mcp-servers"
 
 if ! require_tools claude; then
     exit 1
@@ -21,7 +23,7 @@ fi
 
 {{- $settings := includeTemplate "machine-settings" . | fromJson }}
 {{- $claudeEnvs := default (list "~/.claude") (index $settings "claude_envs") }}
-{{- $claudeCode := index $.packages.darwin.ai.agents "claude_code" }}
+{{- $claudeCode := index .packages.darwin.ai.agents "claude_code" }}
 {{- $mcpServers := default (list) $claudeCode.mcp_servers }}
 
 {{- if not $mcpServers }}
@@ -31,77 +33,75 @@ exit 0
 
 any_failed=0
 
+# Warn about each variable that is unset or empty; fail if there is one.
+# Usage: _has_env_vars <server> <variable>...
+_has_env_vars() {
+    local server="$1" var rc=0
+    shift
+    for var in "$@"; do
+        if [[ -z "${!var:-}" ]]; then
+            print_message "warning" "Skipping MCP server '$server': env var '$var' is unset"
+            rc=1
+        fi
+    done
+    return "$rc"
+}
+
+# Usage: _register_mcp_server <env_dir> <name> <scope> [-e VAR=value]... -- <command...>
+_register_mcp_server() {
+    local env_dir="$1" name="$2" scope="$3" output restore_output
+    local -a add
+    shift 3
+    add=(run_claude_in_env "$env_dir" mcp add --scope "$scope" "$name" "$@")
+
+    if output=$("${add[@]}" 2>&1); then
+        print_message "success" "Registered MCP server: $name"
+        return 0
+    fi
+    if ! grep -q "already exists" <<<"$output"; then
+        echo "$output"
+        print_message "warning" "Could not register MCP server '$name' in $(basename "$env_dir") — skipping"
+        any_failed=1
+        return 0
+    fi
+
+    run_claude_in_env "$env_dir" mcp remove "$name" --scope "$scope" 2>/dev/null || true
+    if output=$("${add[@]}" 2>&1); then
+        print_message "success" "Updated MCP server: $name"
+        return 0
+    fi
+    # Add it once more, so a failed update doesn't leave the server unregistered.
+    restore_output=$("${add[@]}" 2>&1) || output+=$'\n'"$restore_output"
+    echo "$output"
+    print_message "warning" "Could not update MCP server '$name' in $(basename "$env_dir") — skipping"
+    any_failed=1
+}
+
 _register_mcp_for_env() {
     local env_dir="$1"
     print_message "info" "Registering MCP servers for $(basename "$env_dir")..."
-
 {{- range $mcpServers }}
-{{- $name := .name }}
-{{- $scope := "user" }}{{- if hasKey . "scope" }}{{- $scope = .scope }}{{- end }}
-{{- $cmd := .command }}
-{{- $envMap := dict }}
-{{- if hasKey . "env" }}{{- $envMap = .env }}{{- end }}
-    # Register: {{ $name }}
-    _skip_server=false
-    _env_flags=""
-{{- range $var, $val := $envMap }}
+{{- $required := "" }}
+{{- $envFlags := "" }}
+{{- range $var, $val := default (dict) (index . "env") }}
 {{- if eq $val "" }}
-    if [[ -z "${{"{"}}{{ $var }}:-{{"}"}}" ]]; then
-        print_message "warning" "Skipping MCP server '{{ $name }}': env var '{{ $var }}' is unset"
-        _skip_server=true
-    else
-        _env_flags+=" -e {{ $var }}=${{"{"}}{{ $var }}{{"}"}}"
-    fi
+{{- $required = printf "%s %s" $required $var }}
+{{- $envFlags = printf "%s -e \"%s=${%s:-}\"" $envFlags $var $var }}
 {{- else }}
-    _env_flags+=" -e {{ $var }}={{ $val }}"
+{{- $envFlags = printf "%s -e \"%s=%s\"" $envFlags $var $val }}
 {{- end }}
 {{- end }}
-    if [[ "$_skip_server" == false ]]; then
-        # shellcheck disable=SC2086
-        _mcp_exit=0
-        _mcp_output=$(run_claude_in_env "$env_dir" mcp add --scope {{ $scope }} "{{ $name }}"${_env_flags} -- {{ $cmd }} 2>&1) || _mcp_exit=$?
-        if [[ $_mcp_exit -eq 0 ]]; then
-            print_message "success" "Registered MCP server: {{ $name }}"
-        elif echo "$_mcp_output" | grep -q "already exists"; then
-            # Capture the desired registration before removing the existing entry, so a
-            # failed retry can be restored instead of leaving the server unregistered.
-            _prior_scope="{{ $scope }}"
-            _prior_env_flags="$_env_flags"
-            _prior_cmd="{{ $cmd }}"
-            run_claude_in_env "$env_dir" mcp remove "{{ $name }}" --scope {{ $scope }} 2>/dev/null || true
-            # shellcheck disable=SC2086
-            _mcp_exit=0
-            _mcp_output=$(run_claude_in_env "$env_dir" mcp add --scope {{ $scope }} "{{ $name }}"${_env_flags} -- {{ $cmd }} 2>&1) || _mcp_exit=$?
-            if [[ $_mcp_exit -eq 0 ]]; then
-                print_message "success" "Updated MCP server: {{ $name }}"
-            else
-                # Retry failed after removal — attempt to restore the registration so the
-                # server isn't left completely unregistered (worse than its prior state).
-                # shellcheck disable=SC2086
-                _restore_exit=0
-                _restore_output=$(run_claude_in_env "$env_dir" mcp add --scope "$_prior_scope" "{{ $name }}"${_prior_env_flags} -- $_prior_cmd 2>&1) || _restore_exit=$?
-                echo "$_mcp_output"
-                if [[ $_restore_exit -ne 0 ]]; then
-                    echo "$_restore_output"
-                fi
-                print_message "warning" "Could not update MCP server '{{ $name }}' in $(basename "$env_dir") — skipping"
-                any_failed=1
-            fi
-        else
-            echo "$_mcp_output"
-            print_message "warning" "Could not register MCP server '{{ $name }}' in $(basename "$env_dir") — skipping"
-            any_failed=1
-        fi
+    if _has_env_vars "{{ .name }}"{{ $required }}; then
+        _register_mcp_server "$env_dir" "{{ .name }}" "{{ default "user" (index . "scope") }}"{{ $envFlags }} -- {{ .command }}
     fi
 {{- end }}
-
-    print_message "success" "MCP server setup complete for $(basename "$env_dir")"
+    print_message "info" "Finished MCP server setup for $(basename "$env_dir")"
 }
 
+# shellcheck disable=SC2088 # for_each_claude_env expands the ~
 for_each_claude_env _register_mcp_for_env{{ range $claudeEnvs }} "{{ . }}"{{ end }}
 
 if [[ "$any_failed" -eq 1 ]]; then
     exit 1
 fi
-
 {{ end -}}

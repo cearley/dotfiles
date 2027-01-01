@@ -191,16 +191,52 @@ prompt_ready() {
 # Record a script failure so the script re-runs on the next `chezmoi apply` without
 # aborting this one. Pair with the "failure-stamp" template embedded in the script.
 # <name>.last-failure is the retry trigger and is never removed; <name>.pending is
-# listed and removed by the end-of-apply summary (report-script-failures).
-# Usage: record_script_failure <name>
+# listed and removed by the end-of-apply summary (report-script-failures). Only .pending holds the
+# detail, e.g. which items failed.
+# Usage: record_script_failure <name> [<detail>]
 record_script_failure() {
     local stamp_dir="$HOME/.local/state/chezmoi-scripts"
     local now
     now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     mkdir -p "$stamp_dir"
     echo "$now" >"$stamp_dir/$1.last-failure"
-    echo "$now" >"$stamp_dir/$1.pending"
+    echo "$now${2:+ ($2)}" >"$stamp_dir/$1.pending"
     print_message "warning" "Recorded failure — this script will run again on the next 'chezmoi apply'"
+}
+
+# From here on, a failure that ends the script is recorded (see record_script_failure) and the script
+# exits 0, so the apply continues. Ctrl-C and a terminate signal still stop the apply.
+# macOS's Bash 3.2 tells the trap 0 after an unset variable (ShellCheck finds those, SC2154) and after
+# a `source` of a file that is missing or has a syntax error (so test that the file exists first).
+# Usage: retry_on_failure <name>   (the name of the script's "failure-stamp")
+retry_on_failure() {
+    _retry_name="$1"
+    _failed_items=""
+    # Without these two, the exit trap can get 0 for a signal.
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap '_finish_script $?' EXIT
+}
+
+_finish_script() {
+    case "$1" in 130 | 143) exit "$1" ;; esac
+    if [ "$1" -ne 0 ] || [ -n "$_failed_items" ]; then
+        record_script_failure "$_retry_name" "$_failed_items"
+        exit 0
+    fi
+}
+
+# Run one item of a list. If it fails, warn, remember it for retry_on_failure and carry on.
+# Usage: try <command...>
+try() {
+    local rc=0
+    "$@" || rc=$?
+    case "$rc" in
+        0) return 0 ;;
+        130 | 143) exit "$rc" ;; # the command was stopped by a signal
+    esac
+    print_message "warning" "Failed: $*"
+    _failed_items="${_failed_items:+$_failed_items; }$*"
 }
 
 # Record a non-fatal warning for the end-of-apply summary (report-script-failures), without marking

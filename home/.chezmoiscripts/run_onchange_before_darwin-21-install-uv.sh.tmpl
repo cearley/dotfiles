@@ -2,10 +2,12 @@
 #!/bin/bash
 
 # run_onchange trigger - Every 30 days:  {{ includeTemplate "time-bucket" (dict "days" 30) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "uv") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "uv"
 
 if ! require_tools curl; then
     exit 1
@@ -24,5 +26,4 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 print_message "success" "uv installed successfully!"
 print_message "info" "You may need to restart your terminal or source your shell profile"
-
 {{ end -}}

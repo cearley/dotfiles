@@ -2,10 +2,12 @@
 #!/bin/bash
 
 # run_onchange trigger - Every 5 days:  {{ includeTemplate "time-bucket" (dict "days" 5) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "claude-code") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "claude-code"
 
 if ! require_tools curl; then
     exit 1
@@ -34,5 +36,4 @@ fi
 
 print_message "success" "Claude Code installed successfully!"
 print_message "info" "You may need to restart your terminal or source your shell profile"
-
 {{ end -}}

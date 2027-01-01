@@ -2,10 +2,12 @@
 #!/bin/bash
 
 # run_onchange trigger — rebuild every 30 days: {{ includeTemplate "time-bucket" (dict "days" 30) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "freshbooks-mcp-server") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "freshbooks-mcp-server"
 
 SERVER_DIR="$HOME/.local/share/freshbooks-mcp-server"
 

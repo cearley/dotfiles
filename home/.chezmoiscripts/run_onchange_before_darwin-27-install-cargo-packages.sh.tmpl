@@ -2,32 +2,36 @@
 #!/bin/bash
 
 # run_onchange trigger - packages.yaml changes or every 30 days:  {{ includeTemplate "time-bucket" (dict "days" 30) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "cargo-packages") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "cargo-packages"
 
-source "{{ .chezmoi.homeDir -}}/.cargo/env"
+# The check matters: sourcing a missing file ends Bash 3.2 with a success.
+if [[ -f "{{ .chezmoi.homeDir }}/.cargo/env" ]]; then
+    source "{{ .chezmoi.homeDir }}/.cargo/env"
+fi
 
 if ! require_tools cargo rustup; then
     exit 1
 fi
 
 print_message "info" "Updating Rust toolchain..."
-rustup update
+try rustup update
 
 print_message "info" "Installing cargo packages..."
 # Bulk update all installed cargo packages first
-cargo install cargo-update
-cargo install-update -a
+try cargo install cargo-update
+try cargo install-update -a
 {{- $groups := includeTemplate "package-layer-items" (merge (dict "key" "cargo" "coreAlwaysEligible" false) .) | fromJson }}
 {{- range $groups }}
 # Install {{ .category }} cargo packages
-{{ range .items -}}
-cargo install {{ . }}
-{{ end -}}
+{{- range .items }}
+try cargo install {{ . }}
+{{- end }}
 {{- end }}
 
-print_message "success" "Cargo packages installed."
-
+print_message "info" "Finished installing cargo packages."
 {{ end -}}

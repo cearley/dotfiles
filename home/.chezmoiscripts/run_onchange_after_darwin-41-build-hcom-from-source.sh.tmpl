@@ -2,10 +2,12 @@
 #!/bin/bash
 
 # run_onchange trigger - rebuild when hcom source changes: {{ output "sh" "-c" "find \"$HOME/work/hcom/src\" \"$HOME/work/hcom/Cargo.toml\" \"$HOME/work/hcom/Cargo.lock\" -type f -print0 2>/dev/null | sort -z | xargs -0 shasum -a 256 2>/dev/null | shasum -a 256 | cut -d' ' -f1" | trim }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "hcom-build") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "hcom-build"
 
 HCOM_SRC="$HOME/work/hcom"
 
@@ -14,7 +16,10 @@ if [[ ! -f "$HCOM_SRC/Cargo.toml" ]]; then
     exit 0
 fi
 
-source "{{ .chezmoi.homeDir -}}/.cargo/env"
+# The check matters: sourcing a missing file ends Bash 3.2 with a success.
+if [[ -f "{{ .chezmoi.homeDir }}/.cargo/env" ]]; then
+    source "{{ .chezmoi.homeDir }}/.cargo/env"
+fi
 
 if ! require_tools cargo; then
     exit 1
@@ -27,5 +32,4 @@ mkdir -p "$HOME/.local/bin"
 install -m 755 "$HCOM_SRC/target/release/hcom" "$HOME/.local/bin/hcom"
 
 print_message "success" "hcom built from source and installed to $HOME/.local/bin/hcom"
-
 {{ end -}}

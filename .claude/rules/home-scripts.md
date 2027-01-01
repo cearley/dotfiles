@@ -22,6 +22,9 @@ source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
 
 See the "Code Style Quick Reference" note in the `chezmoi` basic-memory project for the function reference and extended examples.
 
+**A failed install or build never stops the apply.** In an `install-*` or `build-*` script, call `retry_on_failure "<name>"` right after sourcing, add `# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "<name>") .) }}` near the top with the same name, and run each item of a list through `try`.
+Check that a file exists before you `source` it: Bash 3.2 reports a missing one as a success. Scripts that set something up still exit non-zero.
+
 ### Template Testing
 ```bash
 # Test any template (works with or without keepassxcAttribute calls)

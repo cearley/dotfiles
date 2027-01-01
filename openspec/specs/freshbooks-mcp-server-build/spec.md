@@ -22,8 +22,8 @@ The chezmoi apply process SHALL compile the FreshBooks MCP server TypeScript sou
 - **THEN** the script file is not generated (template gate excludes it) and no build is attempted
 
 ### Requirement: npm availability check before build
-The build script SHALL verify that `npm` is present in PATH before attempting the build and exit non-zero with a clear error message if it is not.
+The build script SHALL verify that `npm` is present in PATH before attempting the build. If it is not, the script SHALL print a clear error message and record the failure, per the Error Handling requirement in `script-execution`.
 
 #### Scenario: npm missing
 - **WHEN** `npm` is not available in the current shell's PATH at apply time
-- **THEN** `require_tools npm` prints an error message and the script exits non-zero, preventing a silent partial-build state
+- **THEN** `require_tools npm` prints an error message, no build is attempted, and the script records the failure and exits 0, so it runs again on the next apply

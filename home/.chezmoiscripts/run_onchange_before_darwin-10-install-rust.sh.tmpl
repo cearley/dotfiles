@@ -2,10 +2,12 @@
 #!/bin/bash
 
 # run_onchange trigger - Every 30 days:  {{ includeTemplate "time-bucket" (dict "days" 30) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "rust") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "rust"
 
 if ! require_tools curl; then
     exit 1
@@ -22,5 +24,4 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 print_message "success" "Rust installed successfully!"
 print_message "info" "You may need to restart your terminal or run 'source ~/.cargo/env'"
-
 {{ end -}}

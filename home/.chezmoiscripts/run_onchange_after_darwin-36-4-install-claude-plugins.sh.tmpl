@@ -2,10 +2,12 @@
 #!/bin/bash
 
 # run_onchange trigger - packages.yaml changes or every 7 days: {{ includeTemplate "time-bucket" (dict "days" 7) }}
+# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "claude-plugins") .) }}
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
+retry_on_failure "claude-plugins"
 
 if ! require_tools claude; then
     exit 1
@@ -13,50 +15,20 @@ fi
 
 {{- $settings := includeTemplate "machine-settings" . | fromJson }}
 {{- $claudeEnvs := default (list "~/.claude") (index $settings "claude_envs") }}
+{{- $claudeCode := index .packages.darwin.ai.agents "claude_code" }}
 
-# ---------------------------------------------------------------------------
-# Collect marketplaces and plugins from ai.agents.claude_code
-# ---------------------------------------------------------------------------
-
-{{- $claudeCode := index $.packages.darwin.ai.agents "claude_code" }}
-
-declare -a MARKETPLACES=()
-declare -a PLUGINS=()
-
-{{- if and (hasKey $claudeCode "plugin_marketplaces") $claudeCode.plugin_marketplaces }}
-  {{- range $claudeCode.plugin_marketplaces }}
-MARKETPLACES+=("{{ . }}")
-  {{- end }}
-{{- end }}
-
-{{- if and (hasKey $claudeCode "plugins") $claudeCode.plugins }}
-  {{- range $claudeCode.plugins }}
-PLUGINS+=('{{ . }}')
-  {{- end }}
-{{- end }}
-
-# ---------------------------------------------------------------------------
-# Main loop over each Claude Code environment
-# ---------------------------------------------------------------------------
 _install_plugins_for_env() {
     local env_dir="$1"
     print_message "info" "Configuring Claude Code plugins for $(basename "$env_dir")..."
-
-    for source in "${MARKETPLACES[@]}"; do
-        if ! run_claude_in_env "$env_dir" plugins marketplace add "$source" --scope user 2>&1; then
-            print_message "warning" "Could not add marketplace '$source' to $(basename "$env_dir") — skipping"
-        fi
-    done
-
-    for plugin in "${PLUGINS[@]}"; do
-        if ! run_claude_in_env "$env_dir" plugins install "$plugin" --scope user 2>&1; then
-            print_message "warning" "Could not install plugin '$plugin' in $(basename "$env_dir") — skipping"
-        fi
-    done
-
-    print_message "success" "Plugin setup complete for $(basename "$env_dir")"
+{{- range index $claudeCode "plugin_marketplaces" }}
+    try run_claude_in_env "$env_dir" plugins marketplace add "{{ . }}" --scope user
+{{- end }}
+{{- range index $claudeCode "plugins" }}
+    try run_claude_in_env "$env_dir" plugins install '{{ . }}' --scope user
+{{- end }}
+    print_message "info" "Finished plugin setup for $(basename "$env_dir")"
 }
 
+# shellcheck disable=SC2088 # for_each_claude_env expands the ~
 for_each_claude_env _install_plugins_for_env{{ range $claudeEnvs }} "{{ . }}"{{ end }}
-
 {{ end -}}

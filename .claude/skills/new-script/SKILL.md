@@ -60,6 +60,7 @@ source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
 - Use `lookPath` in template conditionals (NEVER `output "command" "-v"`)
 - Handle already-installed/configured cases with `print_message "skip"`
 - Include proper error handling with meaningful messages
+- In an `install-*` or `build-*` script, a failure must not stop the apply: add `# retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "<name>") .) }}` near the top, call `retry_on_failure "<name>"` right after sourcing `shared-utils.sh`, and run each item of a list through `try`
 
 ## Steps
 
