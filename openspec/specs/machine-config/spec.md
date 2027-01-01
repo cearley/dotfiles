@@ -2,7 +2,9 @@
 
 ## Purpose
 The machine configuration system provides centralized, extensible machine-specific settings using pattern-based detection and reusable template components.
+
 ## Requirements
+
 ### Requirement: Machine Data Storage
 Machine-specific settings SHALL be stored in `home/.chezmoidata/config.yaml` as a static YAML file, with all machine-name-pattern entries nested under a single top-level `machines:` key.
 
@@ -12,7 +14,7 @@ Machine-specific settings SHALL be stored in `home/.chezmoidata/config.yaml` as 
 - **AND** SHALL support arbitrary key-value pairs
 
 #### Scenario: Nested property support
-- **WHEN** `config.yaml` contains nested properties like `keepassxc_entries.ssh`
+- **WHEN** `config.yaml` contains nested properties like `secret_entries.ssh`
 - **THEN** templates SHALL be able to access nested values using dot-notation
 
 ### Requirement: Pattern-Based Machine Detection
@@ -56,9 +58,9 @@ The `machine-config` template SHALL provide a single source of truth for all mac
 - **THEN** the template SHALL return the brewfile value for the matched machine
 
 #### Scenario: Dot-notation nested lookup
-- **WHEN** `machine-config` is called with `setting: "keepassxc_entries.ssh"`
+- **WHEN** `machine-config` is called with `setting: "secret_entries.ssh"`
 - **THEN** the template SHALL traverse the nested YAML structure
-- **AND** SHALL return the SSH KeePassXC entry name
+- **AND** SHALL return the SSH secret entry name
 
 #### Scenario: Return matched pattern key
 - **WHEN** `machine-config` is called with `return_key: true`
@@ -92,7 +94,7 @@ The system SHALL provide a `machine-settings` template that returns all machine 
 #### Scenario: All properties included
 - **WHEN** a machine pattern matches
 - **THEN** the returned dict SHALL contain all properties defined for that machine in `config.yaml`
-- **AND** SHALL preserve nested structures (e.g., `keepassxc_entries`)
+- **AND** SHALL preserve nested structures (e.g., `secret_entries`)
 
 #### Scenario: Special machine key property
 - **WHEN** `machine-settings` returns a dict
@@ -117,7 +119,7 @@ The system SHALL provide a `machine-settings` template that returns all machine 
 #### Scenario: Dict deserialization and property access
 - **WHEN** the returned JSON is parsed with `fromJson`
 - **THEN** templates SHALL access properties using dot-notation
-- **AND** SHALL support nested properties like `keepassxc_entries.ssh`
+- **AND** SHALL support nested properties like `secret_entries.ssh`
 
 #### Scenario: Empty machine settings
 - **WHEN** no machine pattern matches the current computer name
@@ -136,9 +138,9 @@ The system SHALL provide a `machine-settings` template that returns all machine 
 - **AND** SHALL construct the path using `printf "%s/brewfiles/%s" .chezmoi.sourceDir $settings.brewfile`
 
 #### Scenario: KeePassXC entry retrieval
-- **WHEN** a template needs a KeePassXC entry name
+- **WHEN** a template needs a secret entry name
 - **THEN** it SHALL get settings via `machine-settings`
-- **AND** SHALL access nested entries like `$settings.keepassxc_entries.ssh`
+- **AND** SHALL access nested entries like `$settings.secret_entries.ssh`
 
 #### Scenario: Machine pattern key retrieval
 - **WHEN** a template needs the matched machine pattern name
@@ -300,7 +302,6 @@ The `machine-config` template as a generic lookup mechanism enables:
 
 ### Dot-Notation Support
 Supporting nested YAML access via dot-notation allows:
-- Logical grouping of related settings (e.g., all KeePassXC entries under `keepassxc_entries`)
+- Logical grouping of related settings (e.g., all secret entry names under `secret_entries`)
 - Clear namespace separation
 - Easier maintenance of complex configurations
-
