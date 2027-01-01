@@ -24,3 +24,6 @@ bin/emergency-sync.sh
 # microsoft-foundry skill removed (2026-12-31): never used. This is only its scan baseline;
 # uninstall the skill itself with `npx skills remove microsoft-foundry -g`.
 .local/lib/skillspector-baselines/microsoft-foundry.yaml
+
+# Bash copy of the SkillSpector scan removed (2027-01-01): every scan uses skillspector_utils.py.
+.local/lib/skillspector-utils.sh

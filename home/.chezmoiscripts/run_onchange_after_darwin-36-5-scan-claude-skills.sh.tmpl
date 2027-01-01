@@ -22,18 +22,17 @@
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
-# The skillspector helper and its baselines are sourced from their *deployed* location
+# The skillspector helper and its baselines are used from their *deployed* location
 # ($HOME/.local/lib/...), not the source tree: they're plain target files chezmoi renders
 # on every apply, and a run_onchange_after_ script is guaranteed to run after all such
 # targets are written in the same apply (see openspec/specs/script-execution/spec.md,
 # "Execution Timing"). This also keeps the baseline YAML readable as-is — the source-tree
 # copies carry an unrendered Go-template guard at top/bottom and aren't valid YAML on
 # their own.
-# shellcheck source=/dev/null
-source "$HOME/.local/lib/skillspector-utils.sh"
+scanner="$HOME/.local/lib/skillspector_utils.py"
 
-if ! command_exists skillspector || ! command_exists jq; then
-    print_message "info" "skillspector or jq not found on PATH; skipping skill security scan."
+if ! command_exists skillspector || ! command_exists python3; then
+    print_message "info" "skillspector or python3 not found on PATH; skipping skill security scan."
     exit 0
 fi
 
@@ -47,9 +46,6 @@ print_message "info" "Running SkillSpector static scan (--no-llm) on chezmoi-man
 #
 # Each scan writes a full JSON report to disk; only a short summary prints, since the
 # full terminal report is too long to read on every apply.
-#
-# `|| true` on the scan itself: skillspector exits 1 on CRITICAL findings even without
-# --fail-on-findings, and a finding shouldn't block the apply.
 report_dir="$HOME/.claude/.skillspector-reports"
 mkdir -p "$report_dir"
 baseline_dir="$HOME/.local/lib/skillspector-baselines"
@@ -59,20 +55,17 @@ flagged_dir="$(mktemp -d)"
 trap 'rm -rf "$flagged_dir"' EXIT
 touch "$flagged_dir/skills" "$flagged_dir/plugins"
 
-scan_skills() { # <label> <skills dir> <report name>
-    skillspector_scan_and_summarize "$1" "$2" "$report_dir/$3.json" "$baseline_dir"
-    [ -f "$report_dir/$3.json" ] ||
+scan_skills() { # <label> <skills dir> <report name> <flagged list>
+    python3 "$scanner" "$1" "$2" "$report_dir/$3.json" "$baseline_dir" "$flagged_dir/$4" ||
         record_script_warning "skill-scan-$3" "$1 were not scanned, because the scan failed. See ~${report_dir#"$HOME"}/$3.log"
 }
 
-export SKILLSPECTOR_FLAGGED_LIST="$flagged_dir/skills"
-scan_skills "Claude Code skills" "$HOME/.claude/skills" "claude-skills"
+scan_skills "Claude Code skills" "$HOME/.claude/skills" "claude-skills" "skills"
 
-export SKILLSPECTOR_FLAGGED_LIST="$flagged_dir/plugins"
 for skills_dir in "$HOME/.local/share/claude-plugins/plugins"/*/skills; do
     [ -d "$skills_dir" ] || continue
     plugin_name="$(basename "$(dirname "$skills_dir")")"
-    scan_skills "Skills in the $plugin_name plugin" "$skills_dir" "plugin-$plugin_name"
+    scan_skills "Skills in the $plugin_name plugin" "$skills_dir" "plugin-$plugin_name" "plugins"
 done
 
 # Prints "<recommendation>: a, b, c (plugin)", indented and wrapped, or nothing if there are none.

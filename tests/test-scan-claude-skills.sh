@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Regression test for skillspector-utils.sh.tmpl's _skillspector_cache_key.
+# Behaviour tests for the scan-claude-skills setup script and the scan it runs, with a fake
+# `skillspector`. tests/test_skillspector_utils.py covers the library's own functions.
 #
-# Every real caller in skillspector_scan_and_summarize invokes it with no baseline_file,
-# so this must succeed (and not kill a `set -e` caller) in that common case -- not just
-# when a baseline is passed.
-#
-# Usage: tests/test-skillspector-utils.sh
+# Usage: tests/test-scan-claude-skills.sh
 
 set -euo pipefail
 
@@ -15,8 +12,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
-rendered="$scratch/skillspector-utils.sh"
-"$REPO_ROOT/tests/run-template" "$REPO_ROOT/home/dot_local/lib/skillspector-utils.sh.tmpl" >"$rendered"
+rendered="$scratch/skillspector_utils.py"
+"$REPO_ROOT/tests/run-template" "$REPO_ROOT/home/dot_local/lib/skillspector_utils.py.tmpl" >"$rendered"
 
 pass=0
 fail=0
@@ -30,44 +27,11 @@ check() {
     fi
 }
 
-# The cache key includes the tool's version; a stub means the real tool isn't needed.
-mkdir -p "$scratch/stub"
-printf '#!/bin/sh\necho "skillspector-stub 0.0.0"\n' >"$scratch/stub/skillspector"
-chmod +x "$scratch/stub/skillspector"
-PATH="$scratch/stub:$PATH"
-
 scan_dir="$scratch/skills"
 mkdir -p "$scan_dir"
 echo "fake skill content" >"$scan_dir/SKILL.md"
 
-# Regression case: no baseline_file, under set -e, in a bare assignment-from-substitution
-# -- exactly how skillspector_scan_and_summarize calls it. Used to kill the caller script
-# outright (the cache key's hashing group ended in a bare `&&` chain that evaluates false,
-# and the empty baseline is so common this broke every real scan).
-if key_no_baseline="$(bash -c "
-  set -euo pipefail
-  source '$rendered'
-  _skillspector_cache_key '$scan_dir'
-  echo reached-end >&2
-" 2>&1 >/dev/null)"; then
-    check "no-baseline call does not kill a set -e caller" 1
-else
-    check "no-baseline call does not kill a set -e caller" 0
-fi
-[[ "$key_no_baseline" == *"reached-end"* ]] && ok=1 || ok=0
-check "no-baseline call reaches the statement after the cache-key assignment" "$ok"
-
-baseline_file="$scratch/baseline.yaml"
-echo "version: 2" >"$baseline_file"
-key_with_baseline="$(bash -c "
-  set -euo pipefail
-  source '$rendered'
-  _skillspector_cache_key '$scan_dir' '$baseline_file'
-")"
-[[ -n "$key_with_baseline" ]] && ok=1 || ok=0
-check "with-baseline call still succeeds and returns a key" "$ok"
-
-# Regression test: skillspector_scan_and_summarize's baseline recheck used to fire only for
+# Regression test: the baseline recheck used to fire only for
 # CRITICAL severity; widened to include HIGH too, so a correctly-triaged HIGH-severity baseline
 # actually gets consulted instead of being written and silently ignored. A fake `skillspector`
 # shim stands in for the real binary so this needs no live scan: it records which skill names
@@ -127,12 +91,7 @@ for name in crit-skill high-skill med-skill; do
 done
 
 gate_output="$scratch/gate-output.txt"
-(
-    PATH="$fake_bin:$PATH"
-    # shellcheck source=/dev/null
-    source "$rendered"
-    skillspector_scan_and_summarize "gate-test" "$scan_dir" "$gate_report" "$gate_baselines"
-) >"$gate_output" 2>&1
+LANG=C PATH="$fake_bin:$PATH" python3 "$rendered" "gate-test" "$scan_dir" "$gate_report" "$gate_baselines" "$scratch/gate-flagged" >"$gate_output" 2>&1
 
 # A4: a flagged (CAUTION/DO_NOT_INSTALL) skill's line should point at skillspector-triage;
 # a SAFE skill's line should not.
@@ -167,7 +126,7 @@ done
 apply_home="$scratch/home"
 mkdir -p "$apply_home/.claude/skills" "$apply_home/.local/lib/skillspector-baselines" \
     "$apply_home/.local/share/claude-plugins/plugins/demo/skills"
-cp "$rendered" "$apply_home/.local/lib/skillspector-utils.sh"
+cp "$rendered" "$apply_home/.local/lib/skillspector_utils.py"
 echo "version: 2" >"$apply_home/.local/lib/skillspector-baselines/crit-skill.yaml"
 run_script() { # <script name>; /bin/bash because the scripts use it, and it is 3.2 on macOS
     HOME="$apply_home" LANG=C PATH="$fake_bin:$PATH" /bin/bash "$scratch/$1" 2>&1

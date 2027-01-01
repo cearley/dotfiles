@@ -184,11 +184,11 @@ class TestSkillLineTriagePointer:
 
     @pytest.mark.parametrize("recommendation", ["CAUTION", "DO_NOT_INSTALL"])
     def test_pointer_present_for_flagged_recommendations(self, lib, tmp_path, recommendation):
-        line = lib._skill_line(self._skill(recommendation), tmp_path, tmp_path / "report.json", None)
+        _, line = lib._skill_line(self._skill(recommendation), tmp_path, tmp_path / "report.json", None)
         assert "skillspector-triage" in line
 
     def test_pointer_absent_for_safe(self, lib, tmp_path):
-        line = lib._skill_line(self._skill("SAFE"), tmp_path, tmp_path / "report.json", None)
+        _, line = lib._skill_line(self._skill("SAFE"), tmp_path, tmp_path / "report.json", None)
         assert "skillspector-triage" not in line
 
 

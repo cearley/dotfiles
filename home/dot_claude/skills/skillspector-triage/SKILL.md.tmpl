@@ -67,7 +67,7 @@ is yours — read the real source, don't guess from the snippet alone.
 - `~/.claude/.skillspector-reports/claude-skills.json` (and the per-profile/marketplace report
   dirs the other two scan pieces write) is where a flagged skill is first noticed; this skill
   takes over from there.
-- The baseline recheck in `skillspector-utils.sh.tmpl`/`skillspector_utils.py.tmpl` only fires
+- The baseline recheck in `skillspector_utils.py.tmpl` only fires
   for CRITICAL and HIGH severity — a baseline for a MEDIUM-severity skill is written but never
   automatically consulted by the existing scan tools (only by a manual
   `skillspector scan --baseline` run).

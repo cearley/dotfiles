@@ -1,7 +1,12 @@
 {{- if and (eq .chezmoi.os "darwin") (has "ai" .tags) -}}
-"""Shared helper for the Python skillspector scan tools (scan-claude-plugin-skills,
-scan-claude-plugin-marketplaces). Deployed to ~/.local/lib/skillspector_utils.py so those
-tools work even if the chezmoi source checkout is deleted ("the delete-the-repo test").
+"""Shared helper for the skillspector scans: the scan-claude-plugin-skills and
+scan-claude-plugin-marketplaces tools import it, and the scan-claude-skills setup script runs it.
+Deployed to ~/.local/lib/skillspector_utils.py so those tools work even if the chezmoi source
+checkout is deleted ("the delete-the-repo test").
+
+Usage: skillspector_utils.py <label> <skills dir> <report> <baseline dir> <flagged list>
+    Scans one skills folder and appends each flagged skill to <flagged list>, as
+    "<recommendation><tab><name>". Exits 1 if the scan failed.
 
 Rendered by chezmoi from {{ .chezmoi.sourceDir }}/dot_local/lib/skillspector_utils.py.tmpl --
 edit the source template, then `chezmoi apply`.
@@ -36,6 +41,7 @@ _COLORS: dict[str, str] = {
     "DO_NOT_INSTALL": "\033[0;31m",
 }
 NC = "\033[0m"
+FLAGGED = ("CAUTION", "DO_NOT_INSTALL")
 
 
 class Baseline(NamedTuple):
@@ -43,6 +49,10 @@ class Baseline(NamedTuple):
 
     directory: Path
     prefix: str = ""
+
+    def path_for(self, name: str) -> Path:
+        """Where the named skill's baseline would be."""
+        return self.directory / (f"{self.prefix}-{name}.yaml" if self.prefix else f"{name}.yaml")
 
 
 def print_message(level: str, message: str) -> None:
@@ -202,8 +212,11 @@ def _skill_line(
     scan_path: Path,
     report_path: Path,
     baseline: Baseline | None,
-) -> str | None:
-    """Build one flagged skill's summary line, applying a matching baseline recheck first.
+) -> tuple[str, str] | None:
+    """Build one skill's (recommendation, summary line), applying a matching baseline recheck first.
+
+    None for a skill with nothing to report. A skill can be flagged without any finding, when
+    part of it couldn't be scanned.
 
     Does no printing itself -- callers run this outside any shared lock, since a baseline
     recheck is its own (cached, but possibly cache-missing) skillspector subprocess call, and
@@ -211,29 +224,76 @@ def _skill_line(
     recheck across otherwise-independent threads.
     """
     issues: list[dict[str, Any]] = skill.get("issues") or []
-    if not issues:
-        return None
-    name: str = skill.get("skill", {}).get("name", "")
+    name: str = skill["skill"].get("name", "")
     assessment: dict[str, Any] = skill.get("risk_assessment", {})
     severity: str | None = assessment.get("severity")
     recommendation: str | None = assessment.get("recommendation")
+    if not issues and recommendation == "SAFE":
+        return None
     score: float | None = assessment.get("score")
     count = len(issues)
     ids = ", ".join(str(issue.get("id", "")) for issue in issues)
 
-    if baseline is not None and severity in ("CRITICAL", "HIGH"):
-        baseline_name = f"{baseline.prefix}-{name}.yaml" if baseline.prefix else f"{name}.yaml"
-        baseline_path = baseline.directory / baseline_name
-        if baseline_path.is_file():
-            corrected = _rescan_with_baseline(scan_path, name, report_path, baseline_path)
-            if corrected is not None:
-                severity, recommendation, score, count, ids = corrected
+    baseline_path = baseline.path_for(name) if baseline and severity in ("CRITICAL", "HIGH") else None
+    if baseline_path and baseline_path.is_file():
+        corrected = _rescan_with_baseline(scan_path, name, report_path, baseline_path)
+        if corrected is not None:
+            severity, recommendation, score, count, ids = corrected
 
-    line = f"  - {name}: {severity}/{recommendation} (score {score}, {count} issue(s): {ids})"
-    if recommendation in ("CAUTION", "DO_NOT_INSTALL"):
+    line = f"  - {name}: {severity}/{recommendation} (score {score}, {count} issue(s): {ids or 'none'})"
+    if recommendation in FLAGGED:
         line = f"{line} — run the skillspector-triage skill to review"
     line_color = color_for_recommendation(recommendation)
-    return f"{line_color}{line}{NC}" if sys.stdout.isatty() and line_color else line
+    return recommendation or "", f"{line_color}{line}{NC}" if sys.stdout.isatty() and line_color else line
+
+
+def _not_scanned_line(record: dict[str, Any]) -> str:
+    """Summary line for a skill the scanner failed on, or for a count of those it skipped."""
+    name = record.get("name") or f"{record.get('omitted_count')} skill(s)"
+    return f"  - not scanned: {name} ({record.get('error') or record.get('reason')})"
+
+
+def _skill_lines(
+    skills: list[dict[str, Any]],
+    scan_path: Path,
+    report_path: Path,
+    baseline: Baseline | None,
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """Every skill's summary line, and the flagged skills as (recommendation, name)."""
+    lines: list[str] = []
+    flagged: list[tuple[str, str]] = []
+    for skill in skills:
+        if not skill.get("skill"):
+            lines.append(_not_scanned_line(skill))
+        elif result := _skill_line(skill, scan_path, report_path, baseline):
+            recommendation, line = result
+            lines.append(line)
+            if recommendation in FLAGGED:
+                flagged.append((recommendation, skill["skill"].get("name", "")))
+    return lines, flagged
+
+
+def _run_scan(scan_path: Path, report_path: Path, max_skills: int, scan_log: Path) -> None:
+    """Run one recursive scan. Leaves a new report or, if the scan failed, only its output in scan_log."""
+    cmd = [  # noqa: S607 -- PATH-resolved by design
+        "skillspector",
+        "scan",
+        str(scan_path),
+        "--recursive",
+        "--no-llm",
+        "--max-skills",
+        str(max_skills),
+        "--format",
+        "json",
+        "--output",
+        str(report_path),
+    ]
+    report_path.unlink(missing_ok=True)  # a failed scan must not show the previous report
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    if report_path.is_file():
+        scan_log.unlink(missing_ok=True)
+    else:
+        scan_log.write_text(result.stdout + result.stderr)
 
 
 def scan_and_summarize(
@@ -244,7 +304,7 @@ def scan_and_summarize(
     baseline: Baseline | None = None,
     max_skills: int = 32,
     print_lock: threading.Lock | None = None,
-) -> None:
+) -> list[tuple[str, str]] | None:
     """Scan a skill tree with `skillspector --no-llm --recursive`, write the full JSON report
     to disk, and print a condensed, colorized summary instead of the raw terminal report.
 
@@ -253,6 +313,9 @@ def scan_and_summarize(
     line tagged "(cached, unchanged)"). The cache key is only written after a scan that
     actually produced a report, so an interrupted/failed scan always retries next time. Set
     SKILLSPECTOR_FORCE_RESCAN=1 to bypass the cache check.
+
+    Returns the flagged skills as (recommendation, name), with baselines applied, or None if the
+    scan failed. A failed scan's output is kept in "<report>.log" (".json" dropped).
 
     Safe to call from multiple threads at once: the actual scan subprocess runs unlocked (so
     concurrent scans overlap), and print_lock (shared across a parallel batch) guards only the
@@ -267,32 +330,21 @@ def scan_and_summarize(
         and cache_file.read_text().strip() == new_key
     )
 
-    scan_error = ""
+    scan_log = report_path.with_suffix(".log")
     if not cached:
-        cmd = [  # noqa: S607 -- PATH-resolved by design
-            "skillspector",
-            "scan",
-            str(scan_path),
-            "--recursive",
-            "--no-llm",
-            "--max-skills",
-            str(max_skills),
-            "--format",
-            "json",
-            "--output",
-            str(report_path),
-        ]
-        report_path.unlink(missing_ok=True)  # a failed scan must not show the previous report
-        result = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
-        scan_error = "\n".join((result.stdout + result.stderr).strip().splitlines()[-5:])
+        if print_lock is None and sys.stdout.isatty():
+            print_message("info", f"Scanning {label}...")
+        _run_scan(scan_path, report_path, max_skills, scan_log)
         if report_path.is_file():
             cache_file.write_text(new_key)
 
     lock = print_lock or threading.Lock()
     if not report_path.is_file():
+        log_end = "\n".join(scan_log.read_text().strip().splitlines()[-5:])
         with lock:
-            print_message("warning", f"{label}: the scan failed and wrote no report: {scan_error}")
-        return
+            print_message("warning", f"{label}: the scan failed and wrote no report. End of its log ({scan_log}):")
+            print(log_end, file=sys.stderr)
+        return None
 
     report: dict[str, Any] = json.loads(report_path.read_text())
     severity: str | None = report.get("risk_severity")
@@ -304,18 +356,17 @@ def scan_and_summarize(
     if sys.stdout.isatty() and color:
         summary_line = f"{color}{summary_line}{NC}"
 
-    skills: list[dict[str, Any]] = report.get("skills", [])
-    skill_lines = [line for skill in skills if (line := _skill_line(skill, scan_path, report_path, baseline))]
-
+    lines, flagged = _skill_lines(report.get("skills", []), scan_path, report_path, baseline)
     with lock:
         print_message("info", summary_line)
-        for line in skill_lines:
-            print(line)
+        for line in lines:
+            print(line, flush=True)
+    return flagged
 
 
 def run_bounded_parallel(
     units: Sequence[dict[str, Any]],
-    worker: Callable[..., None],
+    worker: Callable[..., object],
     jobs: int,
 ) -> None:
     """Run worker(**unit, print_lock=<shared lock>) for every unit, bounded to `jobs` at once.
@@ -328,4 +379,23 @@ def run_bounded_parallel(
         futures = [executor.submit(worker, print_lock=lock, **unit) for unit in units]
         for future in as_completed(futures):
             future.result()
+
+
+def main(label: str, scan_path: str, report_path: str, baseline_dir: str, flagged_list: str) -> int:
+    """Scan one skills folder for the scan-claude-skills setup script (see Usage above)."""
+    flagged = scan_and_summarize(
+        label=label,
+        scan_path=Path(scan_path),
+        report_path=Path(report_path),
+        baseline=Baseline(Path(baseline_dir)),
+    )
+    if flagged is None:
+        return 1
+    with open(flagged_list, "a", encoding="utf-8") as file:
+        file.writelines(f"{recommendation}\t{name}\n" for recommendation, name in flagged)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))
 {{ end -}}
