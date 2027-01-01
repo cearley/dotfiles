@@ -11,6 +11,7 @@ retry_on_failure "cargo-packages"
 
 # The check matters: sourcing a missing file ends Bash 3.2 with a success.
 if [[ -f "{{ .chezmoi.homeDir }}/.cargo/env" ]]; then
+    # shellcheck source=/dev/null
     source "{{ .chezmoi.homeDir }}/.cargo/env"
 fi
 
