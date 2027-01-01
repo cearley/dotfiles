@@ -2,16 +2,16 @@
 #!/bin/bash
 
 # Chezmoi script to restore Cloudflare Tunnel system configuration and LaunchDaemon.
-# Runs whenever cloudflare_tunnels machine config changes, after chezmoi applies other changes on macOS.
+# Runs whenever the cloudflare_tunnel machine config changes, after chezmoi applies other changes on macOS.
 
 set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
 
 {{- $settings := includeTemplate "machine-settings" . | fromJson }}
-{{- $tunnels := index $settings "cloudflare_tunnels" }}
-{{- if not $tunnels }}
-print_message "skip" "No cloudflare_tunnels configured for this machine"
+{{- $tunnel := index $settings "cloudflare_tunnel" }}
+{{- if not $tunnel }}
+print_message "skip" "No cloudflare_tunnel configured for this machine"
 {{- else if not .has_keepassxc_db }}
 print_message "warning" "No KeePassXC database, so the tunnel address is unknown. The tunnel was left as it is."
 {{- else }}
@@ -58,19 +58,26 @@ render_plist() {
     } > "$out"
 }
 
-{{ range $tunnels }}
-{{- $name := index . "name" }}
-{{- $id := index . "id" }}
-{{- $service := index . "service" }}
-{{- $entry := index . "keepassxc_entry" }}
-{{- $hostname := keepassxcAttribute $entry "Tunnel Hostname" | trim | trimPrefix "https://" | trimSuffix "/" }}
+{{- $name := $tunnel.name }}
+{{- $id := $tunnel.id }}
+{{- $entry := $tunnel.keepassxc_entry }}
+{{- $rules := list }}
+{{- $missing := list }}
+{{- range $tunnel.services }}
+  {{- $hostname := keepassxcAttribute $entry .hostname_attribute | trim | trimPrefix "https://" | trimSuffix "/" }}
+  {{- if $hostname }}
+    {{- $rules = append $rules (dict "hostname" $hostname "url" .url) }}
+  {{- else }}
+    {{- $missing = append $missing .hostname_attribute }}
+  {{- end }}
+{{- end }}
 
 # ----- Tunnel: {{ $name }} ({{ $id }}) -----
 CERT_FILE="$HOME/.cloudflared/cert.pem"
 CREDS_FILE="$HOME/.cloudflared/{{ $id }}.json"
 
-{{- if not $hostname }}
-print_message "warning" "The Tunnel Hostname attribute of the KeePassXC entry '{{ $entry }}' is empty. Tunnel '{{ $name }}' was left as it is."
+{{- if $missing }}
+print_message "warning" "Empty attributes in the KeePassXC entry '{{ $entry }}': {{ $missing | join ", " }}. Tunnel '{{ $name }}' was left as it is."
 {{- else }}
 if [[ ! -f "$CERT_FILE" || ! -f "$CREDS_FILE" ]]; then
     print_message "warning" "Secrets missing for tunnel '{{ $name }}'. Attach cert.pem and {{ $id }}.json to the KeePassXC entry '{{ $entry }}', then re-run chezmoi apply"
@@ -81,8 +88,10 @@ tunnel: {{ $id }}
 credentials-file: $CREDS_FILE
 
 ingress:
-  - hostname: {{ $hostname }}
-    service: {{ $service }}
+{{- range $rules }}
+  - hostname: {{ .hostname }}
+    service: {{ .url }}
+{{- end }}
   - service: http_status:404
 CONFIGEOF
 
@@ -112,9 +121,8 @@ CONFIGEOF
         sudo launchctl bootstrap system "$PLIST_FILE"
     fi
 
-    print_message "success" "Tunnel '{{ $name }}' ready at https://{{ $hostname }}"
+    print_message "success" "Tunnel '{{ $name }}' ready at{{ range $rules }} https://{{ .hostname }}{{ end }}"
 fi
 {{- end }}
-{{ end }}
 {{- end }}
 {{ end -}}

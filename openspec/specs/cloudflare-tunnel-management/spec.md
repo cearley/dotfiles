@@ -6,19 +6,19 @@ Chezmoi-managed setup, restoration, and teardown of Cloudflare Tunnels as root-l
 ## Requirements
 
 ### Requirement: Machine-Scoped Tunnel Declaration
-The system SHALL declare Cloudflare Tunnels per-machine as a `cloudflare_tunnels` list in `home/.chezmoidata/config.yaml`, following the existing per-machine list convention (e.g. `syncthing_folders`).
+The system SHALL declare the Cloudflare Tunnel that a machine runs as `cloudflare_tunnel` under that machine in `home/.chezmoidata/config.yaml`. A machine runs at most one tunnel, because `cloudflared` reads one config file; that tunnel SHALL be able to publish any number of services, each at its own address.
 
 #### Scenario: Tunnel entry fields
-- **WHEN** a machine declares an entry in `cloudflare_tunnels`
-- **THEN** the entry SHALL include `name`, `id`, `service` and `keepassxc_entry` fields
+- **WHEN** a machine declares `cloudflare_tunnel`
+- **THEN** it SHALL include `name`, `id`, `keepassxc_entry` and a `services` list, whose items each have a `url` and a `hostname_attribute`
 
 #### Scenario: Public address
 - **WHEN** the tunnel configuration is rendered
-- **THEN** the hostname SHALL come from the `Tunnel Hostname` attribute of the tunnel's KeePassXC entry and SHALL NOT be in the repository
-- **AND** if there is no KeePassXC database or that attribute is empty, the setup script SHALL print a warning and leave the existing tunnel unchanged
+- **THEN** each service's hostname SHALL come from its `hostname_attribute` in the tunnel's KeePassXC entry and SHALL NOT be in the repository
+- **AND** if there is no KeePassXC database or any of those attributes is empty, the setup script SHALL print a warning and leave the existing tunnel unchanged
 
-#### Scenario: No tunnels declared for a machine
-- **WHEN** a machine's `config.yaml` entry has no `cloudflare_tunnels` key (or an empty list)
+#### Scenario: No tunnel declared for a machine
+- **WHEN** a machine's `config.yaml` entry has no `cloudflare_tunnel` key
 - **THEN** the setup script SHALL skip all tunnel setup for that machine
 - **AND** SHALL exit successfully without error
 
@@ -30,10 +30,9 @@ The system SHALL restore each tunnel's `cert.pem` and credentials JSON file to `
 - **THEN** the setup script SHALL proceed to write system configuration for that tunnel
 
 #### Scenario: Secrets missing
-- **WHEN** either `~/.cloudflared/cert.pem` or `~/.cloudflared/<tunnel-id>.json` is missing for a declared tunnel
+- **WHEN** either `~/.cloudflared/cert.pem` or `~/.cloudflared/<tunnel-id>.json` is missing for the declared tunnel
 - **THEN** the setup script SHALL print a message naming the KeePassXC entry and the attachments it needs
-- **AND** SHALL skip system configuration for that tunnel only
-- **AND** SHALL continue processing any other declared tunnels
+- **AND** SHALL skip the system configuration
 - **AND** SHALL NOT fail the overall `chezmoi apply`
 
 ### Requirement: Idempotent System Configuration
@@ -66,9 +65,9 @@ The system SHALL manage the Cloudflare Tunnel as a `system`-domain macOS LaunchD
 `cert.pem` and the tunnel credentials JSON SHALL be stored only as attachments of the tunnel's KeePassXC entry, named `cert.pem` and `<tunnel-id>.json`, and SHALL NOT be committed to the repository in any form.
 
 #### Scenario: Credentials rendered
-- **WHEN** `chezmoi apply` runs on a machine with `cloudflare_tunnels` configured and a KeePassXC database
+- **WHEN** `chezmoi apply` runs on a machine with `cloudflare_tunnel` configured and a KeePassXC database
 - **THEN** both files SHALL be written to `~/.cloudflared/` from those attachments
 
 #### Scenario: No tunnel or no database
-- **WHEN** the machine has no `cloudflare_tunnels`, or no KeePassXC database is configured
+- **WHEN** the machine has no `cloudflare_tunnel`, or no KeePassXC database is configured
 - **THEN** neither file SHALL be written

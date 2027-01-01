@@ -554,6 +554,46 @@ for keepassxc in true false; do
     check "npm: the waiting period is set (secrets: $keepassxc)" grep -qx "min-release-age=7" <<<"$out"
 done
 
+# --- setup-cloudflare-tunnel --------------------------------------------------------------------
+tun="$scratch/tunnel"
+mkdir -p "$tun/home/.cloudflared" "$tun/bin"
+touch "$tun/home/.cloudflared/cert.pem" "$tun/home/.cloudflared/t1.json"
+printf '#!/bin/sh\n' >"$tun/bin/cloudflared"
+printf '#!/bin/sh\n[ "$1" = launchctl ] || exec "$@"\necho "$@" >>"%s"\n' "$tun/log" >"$tun/bin/sudo"
+chmod +x "$tun/bin/cloudflared" "$tun/bin/sudo"
+echo '{"Empty": {"Second": " "}}' >"$tun/fixtures.json"
+run_tunnel() { # <KeePassXC entry> <services>
+    local data="(dict \"has_keepassxc_db\" true \"chezmoi\" (dict \"os\" \"darwin\" \"sourceDir\" \"$REPO_ROOT/home\") \"settings\" (dict \"cloudflare_tunnel\" (dict \"name\" \"demo\" \"id\" \"t1\" \"keepassxc_entry\" \"$1\" \"services\" (list $2))))"
+    "$REPO_ROOT/tests/run-template" --fixtures "$tun/fixtures.json" --inline "{{ with merge $data . }}$(
+        # The settings come from the test, and the system files go to the scratch folder.
+        sed -e 's|includeTemplate "machine-settings" . . fromJson|.settings|' \
+            -e "s|/usr/local/etc/cloudflared|$tun/etc|" -e "s|/Library/LaunchDaemons|$tun|" \
+            "$REPO_ROOT"/home/.chezmoiscripts/*-setup-cloudflare-tunnel.sh.tmpl
+    ){{ end }}" >"$tun/script"
+    : >"$tun/log"
+    rc=0
+    out=$(HOME="$tun/home" PATH="$tun/bin:$PATH" /bin/bash "$tun/script" 2>&1) || rc=$?
+}
+api='(dict "url" "http://localhost:8000" "hostname_attribute" "First")'
+app='(dict "url" "http://localhost:3000" "hostname_attribute" "Second")'
+run_tunnel Demo "$api $app"
+expected="tunnel: t1
+credentials-file: $tun/home/.cloudflared/t1.json
+
+ingress:
+  - hostname: mock:Demo:First
+    service: http://localhost:8000
+  - hostname: mock:Demo:Second
+    service: http://localhost:3000
+  - service: http_status:404"
+check "tunnel: one tunnel serves every listed service" test "$rc $(cat "$tun/etc/config.yml")" = "0 $expected"
+check "tunnel: a changed config reloads the daemon" has "$(cat "$tun/log")" "launchctl bootstrap system"
+run_tunnel Demo "$api $app"
+check "tunnel: an unchanged config leaves the daemon alone" test "$rc $(wc -c <"$tun/log" | tr -d ' ')" = "0 0"
+run_tunnel Empty "$api $app"
+check "tunnel: an empty address attribute is named" has "$rc $out" "Empty attributes in the KeePassXC entry 'Empty': Second."
+check "tunnel: an empty address leaves the config as it was" test "$(cat "$tun/etc/config.yml")" = "$expected"
+
 render_config() { # <database path>
     sed "s|keepassxc_db = .*|keepassxc_db = \"$1\"|" "$REPO_ROOT/tests/fixtures/ci-chezmoi.toml" >"$scratch/config.toml"
     rc=0
