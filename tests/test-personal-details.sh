@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Behaviour tests for checks/lint-personal-details, run through .githooks and through the hook in
-# the global Git config. Commits only in scratch repos, with fake `chezmoi` and `sops` commands supplying made-up settings.
+# the global Git config. Commits and pushes only in scratch repos, with fake `chezmoi` and `sops` commands supplying made-up settings.
 #
 # Usage: tests/test-personal-details.sh
 
@@ -142,6 +142,12 @@ git -C "$repo" rm -q a.db
 try_commit notes.md "removed a.db"
 check "deleting a risky file works" test "$rc" -eq 0
 
+printf 'new\n' >"$repo/new.md"
+git -C "$repo" add new.md
+rc=0
+out=$(cd "$repo" && PATH="$scratch/bin:/usr/bin:/bin" checks/lint-personal-details 2>&1) || rc=$?
+check "the system's own Python can run it" test "$rc $out" = "0 "
+
 mv "$repo/.private-names.sops" "$scratch/names"
 try_commit notes.md "no list"
 check "a missing list blocks the commit" has "$rc $out" "can't read .private-names.sops"
@@ -175,6 +181,140 @@ check "global: one repo can turn it off" test "$rc" -eq 0
 use_repo work "https://github.com/hooli/portal.git"
 try_commit notes.md "a hooli-portal"
 check "global: a repo under another account isn't checked" test "$rc" -eq 0
+# Pushing. The remote is under the owner's account by name, and a scratch folder in practice.
+git config --file "$scratch/gitconfig" "url.$scratch/remotes/.insteadOf" "https://github.com/$owner/"
+git config --file "$scratch/gitconfig" init.defaultBranch main
+new_remote() { # <name>
+    git init -q --bare "$scratch/remotes/$1.git"
+    use_repo "push-$1" "https://github.com/$owner/$1.git"
+}
+add_commit() { # <file> <content> [<message>], without the commit checks
+    printf '%s\n' "$2" >"$repo/$1"
+    git -C "$repo" add -f "$1"
+    git -C "$repo" commit -q --no-verify -m "${3:-test}"
+}
+try_push() { # <git push argument...>
+    rc=0
+    out=$(git -C "$repo" push "$@" 2>&1) || rc=$?
+}
+# Undo the last commit, so the next test starts from what the remote has.
+undo() { git -C "$repo" reset -q --hard origin/main; }
+
+new_remote clean
+add_commit notes.md "first"
+try_push origin main
+check "push: the first push to an empty remote works" test "$rc" -eq 0
+add_commit notes.md "second"
+try_push origin main
+check "push: a clean commit works" test "$rc" -eq 0
+try_push origin main
+check "push: having nothing to push works" test "$rc" -eq 0
+try_push --dry-run origin "main@{0 seconds ago}:refs/heads/spaces"
+check "push: a source with spaces in it works" test "$rc" -eq 0
+
+add_commit notes.md "a hooli-portal"
+sha=$(git -C "$repo" rev-parse --short HEAD)
+add_commit notes.md "removed again"
+try_push origin main
+check "push: a name in an earlier outgoing commit is blocked" has "$rc $out" "1 $sha:notes.md:1: private name"
+check "push: the name isn't printed" lacks "$out" "hooli"
+check "push: nothing reached the remote" test "$(git -C "$scratch/remotes/clean.git" rev-parse main)" = "$(git -C "$repo" rev-parse origin/main)"
+export ALLOW_PERSONAL_DETAILS=1
+try_push --dry-run origin main
+unset ALLOW_PERSONAL_DETAILS
+check "push: the owner can allow a detail" test "$rc" -eq 0
+undo
+add_commit notes.md "nothing" "Fix it for Hooli"
+try_push origin main
+check "push: a commit message is checked" has "$rc $out" "message:1: private name"
+undo
+add_commit notes.md "nothing" "#1 for Hooli"
+try_push origin main
+check "push: a message line starting with # is checked" has "$rc $out" "message:1: private name"
+undo
+GIT_AUTHOR_EMAIL="$email" add_commit notes.md "nothing"
+try_push origin main
+check "push: the author's address is checked" has "$rc $out" "author:0: email address"
+check "push: the author's address isn't printed" lacks "$out" "$email"
+undo
+GIT_COMMITTER_NAME="Hooli Bot" add_commit notes.md "nothing"
+try_push origin main
+check "push: the committer's name is checked" has "$rc $out" "committer:0: private name"
+undo
+add_commit a.kdbx "x"
+git -C "$repo" rm -q a.kdbx
+git -C "$repo" commit -q --no-verify -m "remove it"
+try_push origin main
+check "push: a risky file that was removed again is blocked" has "$rc $out" "1 a.kdbx: risky file type"
+undo
+git -C "$repo" checkout -q -b side
+add_commit side.md "side"
+git -C "$repo" checkout -q main
+add_commit main.md "main"
+git -C "$repo" merge -q --no-commit side >/dev/null 2>&1
+add_commit notes.md "a hooli-portal" "merge"
+try_push origin main
+check "push: a change made in a merge commit is checked" has "$rc $out" "notes.md:1: private name"
+undo
+try_push origin side:hooli-work
+check "push: a branch name is checked" has "$rc $out" "branch or tag name:0: private name"
+git -C "$repo" tag -a v1 -m "For Hooli" origin/main
+try_push origin v1
+check "push: a tag's message is checked" has "$rc $out" "tag:6: private name"
+git -C "$repo" tag -f -a v1 -m "Release" origin/main >/dev/null
+try_push origin v1
+check "push: a clean tag works" test "$rc" -eq 0
+try_push origin :v1
+check "push: deleting a tag works" test "$rc" -eq 0
+
+# Old history: commits that share no first commit with the remote's default branch.
+git -C "$repo" checkout -q --orphan old
+add_commit old.md "old"
+git -C "$repo" checkout -q main
+refused="its history isn't part of the remote's default branch"
+export ALLOW_PERSONAL_DETAILS=1
+try_push origin old
+check "push: unrelated history is refused, even if details are allowed" has "$rc $out" "1 refs/heads/old: $refused"
+unset ALLOW_PERSONAL_DETAILS
+git -C "$repo" tag v0 old
+try_push origin v0
+check "push: a tag on unrelated history is refused" has "$rc $out" "1 refs/tags/v0: $refused"
+git -C "$repo" merge -q --no-edit --no-verify --allow-unrelated-histories old
+try_push origin main
+check "push: a merge of unrelated history is refused" has "$rc $out" "1 refs/heads/main: $refused"
+undo
+git -C "$repo" tag blob "$(git -C "$repo" rev-parse old:old.md)"
+try_push origin blob
+check "push: a tag on a file is refused" has "$rc $out" "1 refs/tags/blob: it isn't a commit"
+git -C "$repo" update-ref refs/old-history/main main
+try_push origin refs/old-history/main
+check "push: an archived ref is refused" has "$rc $out" "1 refs/old-history/main: archived history"
+try_push origin refs/old-history/main:refs/heads/new
+check "push: an archived ref under a new name is refused" has "$rc $out" "1 refs/old-history/main: archived history"
+try_push --mirror origin
+check "push: a mirror push with an archived ref is refused" has "$out" "refs/old-history/main: archived history"
+
+# A clone from before the remote was replaced, whose origin/main is still the old history.
+git -C "$repo" push -q --no-verify "$scratch/remotes/clean.git" old:refs/heads/main --force
+use_repo stale "https://github.com/$owner/clean.git"
+git -C "$repo" fetch -q
+git -C "$repo" checkout -q main
+git -C "$scratch/push-clean" push -q --no-verify --force origin main
+add_commit notes.md "nothing private"
+try_push --force origin main
+check "push: a clone that hasn't seen the remote's history is refused" has "$rc $out" "1 personal details: fetch first"
+git -C "$repo" fetch -q
+try_push --force origin main
+check "push: old history is refused after a fetch" has "$rc $out" "1 refs/heads/main: $refused"
+git -C "$repo" config hook.personal-details.enabled false
+try_push --dry-run --force origin main
+check "push: one repo can turn it off" test "$rc" -eq 0
+
+mv "$scratch/remotes/clean.git" "$scratch/remotes/gone.git"
+rc=0
+out=$(cd "$scratch/push-clean" && echo "refs/heads/main $(git rev-parse main) refs/heads/main 0" |
+    "$REPO_ROOT/checks/lint-personal-details" origin "$scratch/remotes/clean.git" 2>&1) || rc=$?
+check "push: an unreachable remote blocks the push" has "$out exit $rc" "can't read the remote or the changes exit 1"
 export GIT_CONFIG_GLOBAL=/dev/null
 repo="$dotfiles_repo"
 

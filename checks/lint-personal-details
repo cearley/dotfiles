@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Block emails, phone numbers, street addresses, private chezmoi config values, listed private names and
-risky files in commits.
+risky files in commits and pushes. Refuse to push a history that the remote's default branch doesn't share.
 
 Prints where each one is, never the value. The dotfiles repo is public, so the values themselves
 are read from `chezmoi data` and its encrypted .private-names.sops, not listed here.
 Runs from .githooks here, and from ~/.gitconfig-personal-details in the owner's other repos.
 
-Usage: checks/lint-personal-details [<commit message file>]   # default: the staged changes
+Usage: checks/lint-personal-details                            # the staged changes
+       checks/lint-personal-details <commit message file>
+       checks/lint-personal-details <remote name> <remote url>  # a push, with its refs on stdin (see githooks(5))
 """
 
 import json
@@ -52,6 +54,12 @@ ALLOWED_FILE = re.compile(
     r"(?:.*/)?fixtures/.*|.*\.sops|(?:.*/)?[^/]*env(?:\.[^/]+)?\.(?:example|sample|template|tmpl)", re.IGNORECASE
 )
 MAX_NEW_FILE_BYTES = 500_000
+# Where the history from before the 2026 privacy clean-up is kept. It must never be published again.
+ARCHIVED_REFS = "refs/old-history"
+PATCH = ("--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/")
+RAW = ("--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=d")
+# A merge is compared with Git's own merge of its parents, so only what the merge itself changed is checked.
+LOG = ("git", "log", "--no-show-signature", "--diff-merges=remerge")
 
 
 def private_values(data):
@@ -85,16 +93,19 @@ def message_lines(path):
 
 
 def added_lines(diff):
-    path, number, in_hunk = "", 0, False
+    commit, path, number, in_hunk = "", "", 0, False
     for line in diff.split("\n"):
-        if line.startswith("diff --git "):
+        if line.startswith("commit "):
+            commit = line.removeprefix("commit ") + ":"
+        elif line.startswith("diff --git "):
             in_hunk = False
         elif line.startswith("@@ "):
             in_hunk = True
             number = int(re.search(r"\+(\d+)", line).group(1))
         elif not in_hunk and line.startswith("+++ "):
-            path = line[4:].strip('"').removeprefix("b/") if line != "+++ /dev/null" else ""
-            yield path, 0, path
+            name = line[4:].strip('"').removeprefix("b/") if line != "+++ /dev/null" else ""
+            path = commit + name
+            yield path, 0, name
         elif in_hunk and line.startswith("+"):
             yield path, number, line[1:]
             number += 1
@@ -105,36 +116,117 @@ def output(*command, text=""):
     return result.stdout.decode(errors="replace")
 
 
-def risky_files():
-    diff = output("git", "diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=d")
+def risky_files(diff):
     fields = diff.split("\0")
-    new = {}
-    for entry, path in zip(fields[::2], fields[1::2], strict=False):
+    new = []
+    # No zip(strict=): apps with a short PATH run this with macOS's own Python 3.9, which doesn't have it.
+    for entry, path in zip(fields[::2], fields[1::2]):  # noqa: B905
         if ALLOWED_FILE.fullmatch(path):
             continue
         if RISKY_FILE.fullmatch(path.rsplit("/", 1)[-1]):
             yield path, "risky file type"
         _, _, _, blob, status = entry.split()
         if status == "A":
-            new[path] = blob
+            new.append((path, blob))
     if new:
-        sizes = output("git", "cat-file", "--batch-check", text="\n".join(new.values()) + "\n").splitlines()
-        for path, line in zip(new, sizes, strict=True):
+        blobs = "".join(f"{blob}\n" for _, blob in new)
+        sizes = output("git", "cat-file", "--batch-check", text=blobs).splitlines()
+        for (path, _), line in zip(new, sizes):  # noqa: B905
             # A submodule's commit isn't in this repo, so it has no size.
             if not line.endswith(" missing") and int(line.split()[2]) > MAX_NEW_FILE_BYTES:
                 yield path, "new file over 500 KB"
 
 
-def staged_diff():
-    return output(
-        "git", "diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv",
-        "--src-prefix=a/", "--dst-prefix=b/",
-    )
+def is_commit(revision):
+    command = ("git", "cat-file", "-e", revision + "^{commit}")
+    return subprocess.run(command, check=False, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def refusal(local_ref, sha, remote_ref, published):
+    if local_ref.startswith(ARCHIVED_REFS) or remote_ref.startswith(ARCHIVED_REFS):
+        return "archived history must stay private"
+    if not is_commit(sha):
+        return "it isn't a commit, so its history can't be checked"
+    if published and output("git", "rev-list", "--max-parents=0", sha, "--not", *published):
+        return "its history isn't part of the remote's default branch"
+    return None
+
+
+def outgoing_lines(pushed, commits):
+    for _, sha, remote_ref in pushed:
+        yield "branch or tag name", 0, remote_ref
+        if output("git", "cat-file", "-t", sha).strip() == "tag":
+            for number, line in enumerate(output("git", "cat-file", "tag", sha).splitlines(), 1):
+                yield "tag", number, line
+    for entry in output(*LOG, "-z", "--format=%h%n%an <%ae>%n%cn <%ce>%n%B", *commits).split("\0"):
+        if entry:
+            commit, author, committer, *message = entry.split("\n")
+            yield f"{commit}:author", 0, author
+            yield f"{commit}:committer", 0, committer
+            for number, line in enumerate(message, 1):
+                yield f"{commit}:message", number, line
+    yield from added_lines(output(*LOG, "--patch", *PATCH, "--format=commit %h", *commits))
+
+
+def outgoing(url, refs):
+    """Return the lines and the raw diff to check, or None if the push is refused."""
+    pushed = [(local_ref, sha, remote_ref) for local_ref, sha, remote_ref, _ in refs if sha.strip("0")]
+    if not pushed:
+        return [], ""
+    # Ask the remote, because origin/main in an old clone can still be the old history.
+    heads = [line.split("\t") for line in output("git", "ls-remote", url, "HEAD").splitlines()]
+    published = [sha for sha, name in heads if name == "HEAD"]
+    if not all(map(is_commit, published)):
+        print("personal details: fetch first. This clone doesn't have the remote's latest commit.", file=sys.stderr)
+        return None
+    refused = False
+    for local_ref, sha, remote_ref in pushed:
+        if reason := refusal(local_ref, sha, remote_ref, published):
+            refused = True
+            print(f"{local_ref}: {reason}", file=sys.stderr)
+    if refused:
+        return None
+    commits = [*(sha for _, sha, _ in pushed), "--not", *published]
+    return outgoing_lines(pushed, commits), output(*LOG, *RAW, "--format=", *commits)
+
+
+def to_check(arguments):
+    """Return the lines and the raw diff to check, or None if a push is refused."""
+    if len(arguments) > 1:
+        return outgoing(arguments[1], [line.rsplit(maxsplit=3) for line in sys.stdin])
+    if arguments:
+        return message_lines(arguments[0]), ""
+    return added_lines(output("git", "diff", "--cached", *PATCH)), output("git", "diff", "--cached", *RAW)
+
+
+def kinds_in(text, values, names):
+    yield from (key for key, value in values if value in text.lower())
+    if names.search(text):
+        yield "private name"
+    if any(not ALLOWED_EMAIL.fullmatch(email) for email in EMAIL.findall(text)):
+        yield "email address"
+    if PHONE.search(text):
+        yield "phone number"
+    if ADDRESS.search(text):
+        yield "street address"
 
 
 def main():
-    if os.environ.get("ALLOW_PERSONAL_DETAILS") == "1":
+    arguments = sys.argv[1:]
+    pushing = len(arguments) > 1
+    allowed = os.environ.get("ALLOW_PERSONAL_DETAILS") == "1"
+    if allowed and not pushing:
         return 0
+    try:
+        checked = to_check(arguments)
+    except subprocess.CalledProcessError:
+        print(f"personal details: can't read {'the remote or ' if pushing else ''}the changes", file=sys.stderr)
+        return 1
+    if checked is None:
+        return 1
+    if allowed:
+        return 0
+    lines, raw_diff = checked
     try:
         values = list(private_values(json.loads(output("chezmoi", "data", "--format", "json"))))
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
@@ -145,34 +237,16 @@ def main():
     except (OSError, ValueError, subprocess.CalledProcessError):
         print("personal details: can't read .private-names.sops. It needs sops and your age key.", file=sys.stderr)
         return 1
-    found = False
-    if len(sys.argv) > 1:
-        lines = message_lines(sys.argv[1])
-    else:
-        lines = added_lines(staged_diff())
-        for path, kind in risky_files():
-            found = True
-            print(f"{path}: {kind}", file=sys.stderr)
-    for path, number, text in lines:
-        kinds = [key for key, value in values if value in text.lower()]
-        if names.search(text):
-            kinds.append("private name")
-        if any(not ALLOWED_EMAIL.fullmatch(email) for email in EMAIL.findall(text)):
-            kinds.append("email address")
-        if PHONE.search(text):
-            kinds.append("phone number")
-        if ADDRESS.search(text):
-            kinds.append("street address")
-        for kind in kinds:
-            found = True
-            print(f"{path}:{number}: {kind}", file=sys.stderr)
-    if found:
+    problems = [f"{path}: {kind}" for path, kind in risky_files(raw_diff)]
+    problems += [f"{path}:{number}: {kind}" for path, number, text in lines for kind in kinds_in(text, values, names)]
+    if problems:
+        print(*problems, sep="\n", file=sys.stderr)
         print(
             "personal details: this repo is or may become public. Remove them, or if the owner agrees they can be "
-            "published, commit with ALLOW_PERSONAL_DETAILS=1.",
+            f"published, {'push' if pushing else 'commit'} with ALLOW_PERSONAL_DETAILS=1.",
             file=sys.stderr,
         )
-    return int(found)
+    return int(bool(problems))
 
 
 if __name__ == "__main__":

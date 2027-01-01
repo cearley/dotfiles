@@ -83,6 +83,35 @@ This repository's hooks, and a `personal-details` hook in the global Git config 
 - **WHEN** the chezmoi config or `.private-names.sops` can't be read
 - **THEN** the commit SHALL be rejected
 
+### Requirement: Personal details and history check before every push
+The global `personal-details` hook SHALL also run before every push in the same repositories. It SHALL reject a push whose outgoing commits contain anything the commit check rejects, and a push of archived or unrelated history, so that history removed from a public repository doesn't return.
+
+#### Scenario: Detail in an outgoing commit
+- **WHEN** a commit that the remote's default branch doesn't have contains a personal detail or a risky file, in its changes, message, author or committer, even if a later commit removes it
+- **OR** the name of a pushed branch or tag, or a tag's message, contains a personal detail
+- **THEN** the push SHALL be rejected
+- **AND** the commit, the place and the kind of detail SHALL be printed without the value
+
+#### Scenario: Unrelated history
+- **WHEN** a pushed branch or tag reaches a first commit that the remote's default branch doesn't have
+- **THEN** the push SHALL be rejected, even with `ALLOW_PERSONAL_DETAILS=1`
+
+#### Scenario: Archived ref
+- **WHEN** a pushed ref is under `refs/old-history` locally or on the remote
+- **THEN** the push SHALL be rejected, even with `ALLOW_PERSONAL_DETAILS=1`
+
+#### Scenario: Clone that is behind the remote
+- **WHEN** the clone doesn't have the latest commit of the remote's default branch
+- **THEN** the push SHALL be rejected with the advice to fetch first, because its own record of the remote can still be the old history
+
+#### Scenario: Empty remote
+- **WHEN** the remote has no default branch yet
+- **THEN** any first commit SHALL be accepted, and every outgoing commit SHALL be checked for details
+
+#### Scenario: Deleting a branch or tag
+- **WHEN** a push only deletes refs
+- **THEN** it SHALL be accepted
+
 ### Requirement: Machine-Specific Secret Entries
 The system SHALL support machine-specific secret entry names via the machine configuration system, using a manager-agnostic `secret_entries` map. Each entry maps a logical secret name (e.g. `ssh`) to the true entry/item name for that secret on the current machine; which secret-storage backend retrieves that entry is a decision made by the consuming template (which function it calls), not by this map.
 
