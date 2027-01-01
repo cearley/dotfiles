@@ -12,6 +12,5 @@ mas "Tabs Switcher", id: 1406718335
 vscode "glaider.glaider-secrets-sniper"
 vscode "jetbrains.jetbrains-ai-assistant"
 vscode "snyk-security.snyk-vulnerability-scanner"
-vscode "sourcegraph.cody-ai"
 go "golang.org/x/tools/gopls"
 go "honnef.co/go/tools/cmd/staticcheck"
