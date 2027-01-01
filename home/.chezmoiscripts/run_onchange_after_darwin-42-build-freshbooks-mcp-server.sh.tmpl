@@ -25,6 +25,6 @@ if ! require_tools npm; then
 fi
 
 print_message "info" "Building freshbooks-mcp-server..."
-(cd "$SERVER_DIR" && npm install && npm run build)
+(cd "$SERVER_DIR" && npm ci && npm run build)
 print_message "success" "freshbooks-mcp-server built successfully"
 {{ end -}}

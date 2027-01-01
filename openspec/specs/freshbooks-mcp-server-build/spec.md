@@ -7,11 +7,11 @@ Defines the automated post-fetch build step for the FreshBooks MCP server extern
 ## Requirements
 
 ### Requirement: Post-fetch build for FreshBooks MCP server
-The chezmoi apply process SHALL compile the FreshBooks MCP server TypeScript source after fetching or updating the external git-repo, producing a runnable `dist/` output directory.
+The chezmoi apply process SHALL compile the FreshBooks MCP server TypeScript source after fetching or updating the pinned external, producing a runnable `dist/` output directory.
 
 #### Scenario: Build runs after external is fetched
 - **WHEN** `chezmoi apply` is run on a macOS machine with `ai` and `dev` tags and the 30-day time-bucket has elapsed
-- **THEN** the script runs `npm install && npm run build` inside `~/.local/share/freshbooks-mcp-server` and exits zero
+- **THEN** the script runs `npm ci && npm run build`, which installs exactly the versions in the release's lock file, inside `~/.local/share/freshbooks-mcp-server` and exits zero
 
 #### Scenario: Build skipped when server directory is missing
 - **WHEN** `chezmoi apply` is run but `~/.local/share/freshbooks-mcp-server` does not exist
