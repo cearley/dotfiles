@@ -20,3 +20,7 @@
 # emergency-sync removed (2026-12-25): retired rather than fixed; it could report success
 # without having backed anything up.
 bin/emergency-sync.sh
+
+# microsoft-foundry skill removed (2026-12-31): never used. This is only its scan baseline;
+# uninstall the skill itself with `npx skills remove microsoft-foundry -g`.
+.local/lib/skillspector-baselines/microsoft-foundry.yaml

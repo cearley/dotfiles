@@ -244,7 +244,6 @@ packages:
           - 'cearley/claude-session-index --skill session-index'
           - 'herdrdev/herdr-core --skill herdr-core' # scoped by rules/herdr-core.md
           - 'vercel-labs/skills --skill find-skills'
-          - 'microsoft/azure-skills --skill microsoft-foundry'
           - 'specstoryai/agent-skills --skill specstory-guard'
           - 'specstoryai/agent-skills --skill specstory-link-trail'
           - 'specstoryai/agent-skills --skill specstory-organize'
