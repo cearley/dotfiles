@@ -26,7 +26,11 @@ exit 0
 
 SHARED_TARGET="$HOME/.claude/CLAUDE.md"
 {{- $profiles := includeTemplate "profile-list" . | fromJson }}
-PROFILE_DIRS=({{ range $profiles }}{{ if ne .name "default" }} "{{ .dir }}"{{ end }}{{ end }})
+PROFILE_DIRS=(
+{{- range $profiles }}{{ if ne .name "default" }}
+    "{{ .dir }}"
+{{- end }}{{ end }}
+)
 
 for dir in "${PROFILE_DIRS[@]}"; do
     path="$dir/CLAUDE.md"
@@ -43,5 +47,4 @@ for dir in "${PROFILE_DIRS[@]}"; do
     fi
 done
 {{- end }}
-
 {{ end -}}

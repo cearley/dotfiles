@@ -1,10 +1,3 @@
 # Files that `checks/lint-shell --all` skips (known failures). One path per line.
 # Applies to --all only; named/staged files are always checked. Edit by hand.
 # Only shrinks: remove a file once it is fixed, never add one.
-home/.chezmoiscripts/run_after_darwin-99-report-script-failures.sh.tmpl
-home/.chezmoiscripts/run_onchange_after_darwin-40-load-claude-launchagent.sh.tmpl
-home/.chezmoiscripts/run_onchange_after_darwin-44-migrate-claude-md-symlinks.sh.tmpl
-home/.chezmoiscripts/run_onchange_after_darwin-49-setup-ccenv.sh.tmpl
-home/.chezmoiscripts/run_onchange_after_darwin-94-setup-syncthing-folders.sh.tmpl
-home/.chezmoiscripts/run_onchange_after_darwin-95-restart-syncthing.sh.tmpl
-home/dot_local/bin/executable_apply-claude-pattern.tmpl

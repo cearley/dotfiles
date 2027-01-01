@@ -35,7 +35,7 @@ else
     print_message "skip" "No claude_default configured for this machine — skipping LaunchAgent setup"
 fi
 exit 0
-{{- end }}
+{{- else }}
 
 CONFIG_DIR="$HOME/.{{ $claudeDefault }}"
 
@@ -55,5 +55,5 @@ launchctl setenv CLAUDE_CONFIG_DIR "$CONFIG_DIR"
 
 print_message "success" "CLAUDE_CONFIG_DIR set to $CONFIG_DIR in GUI session"
 print_message "tip" "Restart any already-running GUI apps (e.g. JetBrains Rider, VS Code) to inherit the new CLAUDE_CONFIG_DIR"
-
+{{- end }}
 {{ end -}}

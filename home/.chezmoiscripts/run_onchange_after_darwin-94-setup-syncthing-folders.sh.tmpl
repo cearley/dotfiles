@@ -5,14 +5,23 @@ set -euo pipefail
 
 source "{{ .chezmoi.sourceDir -}}/scripts/shared-utils.sh"
 
+{{- $settings := includeTemplate "machine-settings" . | fromJson }}
+{{- $stFolders := index $settings "syncthing_folders" }}
+{{- if kindIs "string" $stFolders }}
+{{-   $refName := $stFolders }}
+{{-   $stFolders = index . $refName }}
+{{-   if not $stFolders }}
+{{-     fail (printf "syncthing_folders references unknown top-level data key %q" $refName) }}
+{{-   end }}
+{{- end }}
 {{- if not (lookPath "syncthing") }}
 print_message "skip" "Syncthing not installed — skipping folder setup"
 exit 0
-{{- end }}
+{{ else }}
 
 SYNCTHING_CONFIG="$HOME/Library/Application Support/Syncthing/config.xml"
 
-if ! syncthing cli show system > /dev/null 2>&1; then
+if ! syncthing cli show system >/dev/null 2>&1; then
     print_message "warning" "Syncthing daemon is not running — skipping folder setup"
     exit 0
 fi
@@ -23,15 +32,6 @@ if [ -z "$APIKEY" ]; then
     exit 1
 fi
 
-{{- $settings := includeTemplate "machine-settings" . | fromJson }}
-{{- $stFolders := index $settings "syncthing_folders" }}
-{{- if kindIs "string" $stFolders }}
-{{-   $refName := $stFolders }}
-{{-   $stFolders = index . $refName }}
-{{-   if not $stFolders }}
-{{-     fail (printf "syncthing_folders references unknown top-level data key %q" $refName) }}
-{{-   end }}
-{{- end }}
 {{- if not $stFolders }}
 print_message "skip" "No syncthing_folders configured for this machine"
 exit 0
@@ -56,7 +56,7 @@ exit 0
 # ----- {{ $label }} ({{ $fid }}) -----
 mkdir -p "{{ replace "~" "$HOME" $path }}"
 
-if syncthing cli config folders "{{ $fid }}" label get > /dev/null 2>&1; then
+if syncthing cli config folders "{{ $fid }}" label get >/dev/null 2>&1; then
     syncthing cli config folders {{ $fid }} label set "{{ $label }}"
 {{- if $versioning }}
     syncthing cli config folders {{ $fid }} versioning type set "{{ $vType }}"
@@ -69,7 +69,7 @@ if syncthing cli config folders "{{ $fid }}" label get > /dev/null 2>&1; then
         -H "X-API-Key: $APIKEY" \
         -H "Content-Type: application/json" \
         "http://localhost:8384/rest/db/ignores?folder={{ $fid }}" \
-        -d '{{ dict "ignore" $ignores | toJson }}' > /dev/null
+        -d '{{ dict "ignore" $ignores | toJson }}' >/dev/null
 {{- end }}
     print_message "success" "Folder '{{ $label }}' settings reconciled"
 else
@@ -79,9 +79,10 @@ else
         -H "X-API-Key: $APIKEY" \
         -H "Content-Type: application/json" \
         "http://localhost:8384/rest/db/ignores?folder={{ $fid }}" \
-        -d '{{ dict "ignore" $ignores | toJson }}' > /dev/null
+        -d '{{ dict "ignore" $ignores | toJson }}' >/dev/null
 {{- end }}
     print_message "success" "Folder '{{ $label }}' added"
 fi
-{{ end }}
+{{ end -}}
+{{ end -}}
 {{ end -}}
