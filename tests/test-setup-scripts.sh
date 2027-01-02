@@ -565,7 +565,8 @@ add_node() { # <Node.js version> <npm version> [<exit code of npm install>]
     printf '#!/bin/sh\necho %s\n' "$1" >"$bin/node"
     # shellcheck disable=SC2016 # the stub expands these
     printf '#!/bin/sh\n[ "$1" = --version ] && echo %s && exit\necho "$(node --version) npm $*"\nexit %s\n' "$2" "${3:-0}" >"$bin/npm"
-    chmod +x "$bin/node" "$bin/npm"
+    sed 's/ npm \$\*/ npx $*/' "$bin/npm" >"$bin/npx"
+    chmod +x "$bin/node" "$bin/npm" "$bin/npx"
 }
 run_nvm() {
     render "(dict \"chezmoi\" (dict \"os\" \"darwin\" \"homeDir\" \"$nvm_home\" \"sourceDir\" \"$REPO_ROOT/home\"))" \
@@ -584,8 +585,9 @@ add_node v22.8.0 10.8.2
 add_node v24.7.0 11.9.0
 add_node v25.0.0 11.10.0
 run_nvm
-wanted="npm install --global --before=$(/bin/date -v-7d +%Y-%m-%d) npm@11"
-check "nvm: only an old npm that can be updated is updated" test "$(grep 'npm install' <<<"$out")" = "v20.17.0 $wanted
+before="--before=$(/bin/date -v-7d +%Y-%m-%d)"
+wanted="npx --yes $before npm@11 install --global $before npm@11"
+check "nvm: only an old npm that can be updated is updated" test "$(grep ' npx ' <<<"$out")" = "v20.17.0 $wanted
 v24.7.0 $wanted"
 check "nvm: a Node.js too old for npm 11 is named" test \
     "$(sed -n 's/.*npm in Node.js \(v[0-9.]*\) installs.*/\1/p' <<<"$out" | tr '\n' ' ')" = "v18.20.8 v20.5.1 v21.7.3 v22.8.0 "

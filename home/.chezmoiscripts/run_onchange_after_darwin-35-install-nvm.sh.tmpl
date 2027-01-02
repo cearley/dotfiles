@@ -40,7 +40,7 @@ version_at_least() { # <version> <minimum>
 # npm honours the waiting period in ~/.npmrc (min-release-age) from 11.10 on. Node.js often comes with an
 # older npm, so update it. That older npm ignores the setting, hence --before.
 update_npm() { # <bin folder of a Node.js version>
-    local node_version npm_version minimum_node=22.9
+    local node_version npm_version before minimum_node=22.9
     node_version=$("$1/node" --version) || return 1
     npm_version=$(PATH="$1:$PATH" npm --version) || return 1
     if version_at_least "$npm_version" 11.10; then
@@ -55,7 +55,9 @@ update_npm() { # <bin folder of a Node.js version>
         return 0
     fi
     print_message "info" "Updating npm $npm_version in Node.js $node_version, so that it waits 7 days before installing new releases..."
-    PATH="$1:$PATH" npm install --global --before="$(/bin/date -v-7d +%Y-%m-%d)" npm@11
+    # Through npx, because some versions fail when they replace themselves (npm 10.9.7, npm/cli#9152).
+    before=$(/bin/date -v-7d +%Y-%m-%d)
+    PATH="$1:$PATH" npx --yes --before="$before" npm@11 install --global --before="$before" npm@11
 }
 
 for node in "$HOME"/.nvm/versions/node/*/bin/node; do
