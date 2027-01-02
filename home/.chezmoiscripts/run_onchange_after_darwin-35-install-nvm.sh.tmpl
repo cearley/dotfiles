@@ -1,7 +1,7 @@
 {{- if eq .chezmoi.os "darwin" -}}
 #!/bin/bash
 # re-run trigger - changes or every 30 days: {{ includeTemplate "time-bucket" (dict "days" 30) }}
-# re-run trigger - installed Node.js versions: {{ glob (joinPath .chezmoi.homeDir ".nvm/versions/node/*") | join " " }}
+# re-run trigger - installed Node.js versions: {{ glob (joinPath .chezmoi.homeDir ".nvm/versions/node/*") | join " " | default "none" }}
 # retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "nvm") .) }}
 
 set -euo pipefail
