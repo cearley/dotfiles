@@ -4,7 +4,7 @@
 # setup-age-key and setup-github-auth (which tags need what), setup-ssh-github (commit signing
 # check only), login-atuin, update-hosts, install-sdks, setup-remote-login, how the install and
 # build scripts record failures (retry_on_failure and try in shared-utils), and the waiting period
-# for new releases (install-bun-packages, install-tools, ~/.npmrc and ~/.bunfig.toml).
+# for new releases (install-bun-packages, install-tools, install-nvm, ~/.npmrc and ~/.bunfig.toml).
 #
 # Rendered scripts run with a scratch HOME and stub sudo/atuin/az commands.
 # Template data that names real paths is overridden, so nothing outside the scratch dir changes.
@@ -554,11 +554,54 @@ for keepassxc in true false; do
     check "npm: the waiting period is set (secrets: $keepassxc)" grep -qx "min-release-age=7" <<<"$out"
 done
 
+nvm_home="$scratch/nvm"
+mkdir -p "$nvm_home/bin"
+# Answers the version lookup, and hands bash an empty nvm installer.
+printf '#!/bin/sh\ncase "$*" in *releases/latest*) echo https://example.test/v1.0.0 ;; esac\n' >"$nvm_home/bin/curl"
+chmod +x "$nvm_home/bin/curl"
+add_node() { # <Node.js version> <npm version> [<exit code of npm install>]
+    local bin="$nvm_home/.nvm/versions/node/$1/bin"
+    mkdir -p "$bin"
+    printf '#!/bin/sh\necho %s\n' "$1" >"$bin/node"
+    # shellcheck disable=SC2016 # the stub expands these
+    printf '#!/bin/sh\n[ "$1" = --version ] && echo %s && exit\necho "$(node --version) npm $*"\nexit %s\n' "$2" "${3:-0}" >"$bin/npm"
+    chmod +x "$bin/node" "$bin/npm"
+}
+run_nvm() {
+    render "(dict \"chezmoi\" (dict \"os\" \"darwin\" \"homeDir\" \"$nvm_home\" \"sourceDir\" \"$REPO_ROOT/home\"))" \
+        ".chezmoiscripts/*-install-nvm.sh.tmpl" >"$nvm_home/script"
+    rc=0
+    out=$(HOME="$nvm_home" PATH="$nvm_home/bin:$PATH" /bin/bash "$nvm_home/script" 2>&1) || rc=$?
+}
+mkdir -p "$nvm_home/.nvm"
+run_nvm
+check "nvm: without a Node.js version, there is nothing to update" test "$rc $(grep -c npm <<<"$out")" = "0 0"
+add_node v18.20.8 10.8.2
+add_node v20.5.1 9.8.0
+add_node v20.17.0 10.8.2
+add_node v21.7.3 10.5.0
+add_node v22.8.0 10.8.2
+add_node v24.7.0 11.9.0
+add_node v25.0.0 11.10.0
+run_nvm
+wanted="npm install --global --before=$(/bin/date -v-7d +%Y-%m-%d) npm@11"
+check "nvm: only an old npm that can be updated is updated" test "$(grep 'npm install' <<<"$out")" = "v20.17.0 $wanted
+v24.7.0 $wanted"
+check "nvm: a Node.js too old for npm 11 is named" test \
+    "$(sed -n 's/.*npm in Node.js \(v[0-9.]*\) installs.*/\1/p' <<<"$out" | tr '\n' ' ')" = "v18.20.8 v20.5.1 v21.7.3 v22.8.0 "
+check "nvm: a new Node.js version makes the script run again" has "$(cat "$nvm_home/script")" "$nvm_home/.nvm/versions/node/v25.0.0"
+check "nvm: without a failure, nothing is recorded" test ! -e "$nvm_home/.local/state/chezmoi-scripts/nvm.last-failure"
+add_node v20.17.0 10.8.2 1
+run_nvm
+check "nvm: a failed npm update doesn't stop the others" has "$rc $out" "v24.7.0 $wanted"
+check "nvm: a failed npm update is recorded" test -s "$nvm_home/.local/state/chezmoi-scripts/nvm.last-failure"
+
 # --- setup-cloudflare-tunnel --------------------------------------------------------------------
 tun="$scratch/tunnel"
 mkdir -p "$tun/home/.cloudflared" "$tun/bin"
 touch "$tun/home/.cloudflared/cert.pem" "$tun/home/.cloudflared/t1.json"
 printf '#!/bin/sh\n' >"$tun/bin/cloudflared"
+# shellcheck disable=SC2016 # the stub expands these
 printf '#!/bin/sh\n[ "$1" = launchctl ] || exec "$@"\necho "$@" >>"%s"\n' "$tun/log" >"$tun/bin/sudo"
 chmod +x "$tun/bin/cloudflared" "$tun/bin/sudo"
 echo '{"Empty": {"Second": " "}}' >"$tun/fixtures.json"

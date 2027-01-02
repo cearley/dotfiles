@@ -1066,6 +1066,12 @@ npm, bun and the packages installed by `install-tools` SHALL ignore releases les
 - **THEN** `~/.npmrc` (`min-release-age`) and `~/.bunfig.toml` (`minimumReleaseAge`) SHALL make it skip releases less than 7 days old
 - **AND** installs from an existing lock file SHALL NOT change
 
+#### Scenario: npm inside nvm
+- **WHEN** `install-nvm` runs and a Node.js version under `~/.nvm` has an npm older than 11.10, which ignores `min-release-age`
+- **THEN** it SHALL update that npm to the newest 11.x release that is at least 7 days old
+- **AND** if that Node.js version cannot run npm 11, it SHALL change nothing there and warn that its npm does not wait
+- **AND** a newly installed Node.js version SHALL make the script run again on the next `chezmoi apply`
+
 #### Scenario: New machine
 - **WHEN** `install-bun-packages` runs before `~/.bunfig.toml` has been written
 - **THEN** it SHALL use the same setting from the chezmoi source

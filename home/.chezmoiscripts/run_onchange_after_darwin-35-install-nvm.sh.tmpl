@@ -1,6 +1,7 @@
 {{- if eq .chezmoi.os "darwin" -}}
 #!/bin/bash
 # re-run trigger - changes or every 30 days: {{ includeTemplate "time-bucket" (dict "days" 30) }}
+# re-run trigger - installed Node.js versions: {{ glob (joinPath .chezmoi.homeDir ".nvm/versions/node/*") | join " " }}
 # retry trigger - last failure: {{ includeTemplate "failure-stamp" (merge (dict "name" "nvm") .) }}
 
 set -euo pipefail
@@ -31,4 +32,35 @@ fi
 
 print_message "success" "nvm installed successfully!"
 print_message "info" "You may need to restart your terminal or run 'source ~/.zshrc' to use nvm"
+
+version_at_least() { # <version> <minimum>
+    [ "$(printf '%s\n' "$2" "$1" | sort -V | head -n 1)" = "$2" ]
+}
+
+# npm honours the waiting period in ~/.npmrc (min-release-age) from 11.10 on. Node.js often comes with an
+# older npm, so update it. That older npm ignores the setting, hence --before.
+update_npm() { # <bin folder of a Node.js version>
+    local node_version npm_version minimum_node=22.9
+    node_version=$("$1/node" --version) || return 1
+    npm_version=$(PATH="$1:$PATH" npm --version) || return 1
+    if version_at_least "$npm_version" 11.10; then
+        return 0
+    fi
+    # npm 11 needs Node.js ^20.17 or >=22.9.
+    if [[ "$node_version" == v20.* ]]; then
+        minimum_node=20.17
+    fi
+    if ! version_at_least "${node_version#v}" "$minimum_node"; then
+        print_message "warning" "npm in Node.js $node_version installs new releases without waiting 7 days, and this Node.js is too old for an npm that waits. If you no longer need it: nvm uninstall $node_version"
+        return 0
+    fi
+    print_message "info" "Updating npm $npm_version in Node.js $node_version, so that it waits 7 days before installing new releases..."
+    PATH="$1:$PATH" npm install --global --before="$(/bin/date -v-7d +%Y-%m-%d)" npm@11
+}
+
+for node in "$HOME"/.nvm/versions/node/*/bin/node; do
+    if [ -x "$node" ]; then
+        try update_npm "${node%/node}"
+    fi
+done
 {{ end -}}

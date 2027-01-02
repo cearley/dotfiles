@@ -72,7 +72,7 @@ Scripts in `home/.chezmoiscripts/` use structured naming: `{frequency}_{timing}_
 6. **Claude Code skills** - AI assistant skills via `npx skills add` (`skills` key within tags; requires `ai` tag)
 7. **Machine-specific Brewfiles** - Additional packages requiring confirmation
 
-**Waiting period:** npm, bun and the uv tools installed by these scripts skip releases less than 7 days old, because most hijacked packages are found within days. For an urgent fix, use `npm install --min-release-age=0 <package>`, `bun add --minimum-release-age=0 <package>` or `uv tool install --exclude-newer false <tool>`.
+**Waiting period:** npm, bun and the uv tools installed by these scripts skip releases less than 7 days old, because most hijacked packages are found within days. For an urgent fix, use `npm install --min-release-age=0 <package>`, `bun add --minimum-release-age=0 <package>` or `uv tool install --exclude-newer false <tool>`. npm needs version 11.10 or later for this, so `install-nvm` updates the npm in each Node.js version under nvm, and warns about versions too old for it (before 20.17, 21, and 22 before 22.9). After `nvm install`, run `chezmoi apply`.
 
 **Environment managers:**
 - **SDKMAN**: Java/JVM toolchain management (requires `dev` tag)
